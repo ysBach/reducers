@@ -532,7 +532,7 @@ pub(crate) fn order_statistic_into<T: NetworkFloat + Send + Sync>(
         let signed = isize::try_from(length).map_err(|_| Error::Overflow)?;
         if shift < -(signed / 2) || shift > (signed - 1) / 2 {
             return Err(Error::InvalidConfiguration(
-                "origin must satisfy -(size // 2) <= origin <= (size - 1) // 2",
+                "origin must lie between -(size // 2) and (size - 1) // 2, inclusive",
             ));
         }
         anchors.push((signed / 2 + shift) as i128);

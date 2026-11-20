@@ -181,7 +181,7 @@ pub(crate) fn mean_into<T: ExactFloat>(
         anchors[axis] = size[axis] as i128 / 2 + origin[axis] as i128;
         if !(0..size[axis] as i128).contains(&anchors[axis]) {
             return Err(Error::InvalidConfiguration(
-                "origin must satisfy -(size // 2) <= origin <= (size - 1) // 2",
+                "origin must lie between -(size // 2) and (size - 1) // 2, inclusive",
             ));
         }
     }

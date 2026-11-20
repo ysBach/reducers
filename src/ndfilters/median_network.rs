@@ -19,14 +19,16 @@ macro_rules! network_float {
 
             #[inline]
             fn sort_key(self) -> Self::Key {
+                // Negative values order backward by bits, so their magnitude
+                // bits are inverted. The arithmetic shift spreads the sign bit.
                 let bits = self.to_bits() as $signed;
-                bits ^ (((bits >> (<$signed>::BITS - 1)) as $unsigned >> 1) as $signed)
+                bits ^ ((bits >> (<$signed>::BITS - 1)) & <$signed>::MAX)
             }
 
             #[inline]
             fn from_sort_key(key: Self::Key) -> Self {
-                // The sign bit is unchanged, so the same XOR is its inverse.
-                let bits = key ^ (((key >> (<$signed>::BITS - 1)) as $unsigned >> 1) as $signed);
+                // The sign bit is unchanged, so the same mask undoes the flip.
+                let bits = key ^ ((key >> (<$signed>::BITS - 1)) & <$signed>::MAX);
                 Self::from_bits(bits as $unsigned)
             }
         }
@@ -74,34 +76,49 @@ fn sort(
         let half = length / 2;
         sort(start, half, count, comparisons)?;
         sort(start + half, half, count, comparisons)?;
-        merge(start, length, 1, count, comparisons)?;
+        merge(start, length, count, comparisons)?;
     }
     Ok(())
 }
 
+/// Append Batcher's odd-even merge for the two sorted halves of the block
+/// `start..start + length`. A task `(first, stride, ready)` merges the wires
+/// `first, first + stride, ...` of the block. It first merges its even and odd
+/// subsequences, which use twice the stride, and then compares neighbors that
+/// are `stride` apart. An explicit stack keeps that order without recursion.
 fn merge(
     start: usize,
     length: usize,
-    stride: usize,
     count: usize,
     comparisons: &mut Vec<Comparator>,
 ) -> Result<(), Error> {
-    if start >= count {
-        return Ok(());
-    }
-    let step = stride * 2;
-    if step < length {
-        merge(start, length, step, count, comparisons)?;
-        merge(start + stride, length, step, count, comparisons)?;
-        for lower in (start + stride..start + length - stride).step_by(step) {
-            if lower + stride < count {
-                comparisons.try_reserve(1).map_err(|_| Error::Memory)?;
-                comparisons.push((lower, lower + stride, true, true));
-            }
+    let mut push = |lower: usize, upper: usize| -> Result<(), Error> {
+        if upper < count {
+            comparisons.try_reserve(1).map_err(|_| Error::Memory)?;
+            comparisons.push((lower, upper, true, true));
         }
-    } else if start + stride < count {
-        comparisons.try_reserve(1).map_err(|_| Error::Memory)?;
-        comparisons.push((start, start + stride, true, true));
+        Ok(())
+    };
+    let mut tasks = vec![(start, 1_usize, false)];
+    while let Some((first, stride, ready)) = tasks.pop() {
+        if first >= count {
+            continue;
+        }
+        let pair_stride = stride * 2;
+        if pair_stride >= length {
+            push(first, first + stride)?;
+        } else if ready {
+            let last = first + length - stride;
+            for lower in (first + stride..last).step_by(pair_stride) {
+                push(lower, lower + stride)?;
+            }
+        } else {
+            tasks.extend([
+                (first, stride, true),
+                (first + stride, pair_stride, false),
+                (first, pair_stride, false),
+            ]);
+        }
     }
     Ok(())
 }

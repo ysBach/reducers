@@ -71,7 +71,7 @@ impl Window {
             let length = isize::try_from(length).map_err(|_| Error::Overflow)?;
             if shift < -(length / 2) || shift > (length - 1) / 2 {
                 return Err(Error::InvalidConfiguration(
-                    "origin must satisfy -(size // 2) <= origin <= (size - 1) // 2",
+                    "origin must lie between -(size // 2) and (size - 1) // 2, inclusive",
                 ));
             }
             anchors.push(length / 2 + shift);

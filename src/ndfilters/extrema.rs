@@ -153,7 +153,7 @@ pub(crate) fn extrema_into<T: Float + Send + Sync>(
         let window_length = isize::try_from(window_length).map_err(|_| Error::Overflow)?;
         if shift < -(window_length / 2) || shift > (window_length - 1) / 2 {
             return Err(Error::InvalidConfiguration(
-                "origin must satisfy -(size // 2) <= origin <= (size - 1) // 2",
+                "origin must lie between -(size // 2) and (size - 1) // 2, inclusive",
             ));
         }
         anchors.push(window_length / 2 + shift);

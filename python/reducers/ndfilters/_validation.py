@@ -114,7 +114,7 @@ def _normalize_window(
     for length, shift in zip(shape, origins, strict=True):
         if not -(length // 2) <= shift <= (length - 1) // 2:
             raise ValueError(
-                "origin must satisfy -(size // 2) <= origin <= (size - 1) // 2"
+                "origin must lie between -(size // 2) and (size - 1) // 2, inclusive"
             )
     return shape, flat, origins, count
 
