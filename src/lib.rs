@@ -22,6 +22,7 @@
 pub mod axis;
 pub mod finite;
 pub mod mask;
+pub mod ndfilters;
 pub mod parallel;
 pub mod reducers_1d;
 pub mod reject;

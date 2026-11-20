@@ -42,6 +42,8 @@ numpy = { version = "0.28", optional = true }
 default = []
 python = ["dep:pyo3", "dep:numpy"]
 extension-module = ["python", "pyo3/extension-module"]
+test-hooks = ["extension-module"]
+benchmark = []
 
 [profile.release]
 opt-level = 3

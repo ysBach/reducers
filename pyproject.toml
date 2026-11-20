@@ -29,8 +29,15 @@ Changelog = "https://github.com/ysbach/reducers/releases"
 reducers-autotune = "reducers.autotuner:main"
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
-dev = ["pytest>=7", "ruff", "maturin>=1.9.3,<2", "ipython"]
+test = ["pytest>=7", "hypothesis>=6", "scipy>=1.10"]
+dev = [
+    "pytest>=7",
+    "hypothesis>=6",
+    "scipy>=1.10",
+    "ruff",
+    "maturin>=1.9.3,<2",
+    "ipython",
+]
 docs = [
     "jupyter",
     "matplotlib",

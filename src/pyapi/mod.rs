@@ -9,6 +9,9 @@ mod sigma_clip;
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     reducers::register(m)?;
     sigma_clip::register(m)?;
+    let ndfilters = PyModule::new(m.py(), "ndfilters")?;
+    crate::ndfilters::pyapi::register(&ndfilters)?;
+    m.add_submodule(&ndfilters)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

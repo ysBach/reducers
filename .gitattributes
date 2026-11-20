@@ -1,0 +1,2 @@
+# Keep test data byte-identical on every platform.
+tests/ndfilters/data/**/*.npz -text
