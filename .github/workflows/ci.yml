@@ -29,8 +29,8 @@ jobs:
       - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
       - name: Install locked development tools
         run: uv sync --locked --extra dev --no-install-project
-      - run: uv run --no-sync ruff format --check python tests scripts
-      - run: uv run --no-sync ruff check python tests scripts
+      - run: uv run --no-sync ruff format --check python tests scripts benchmarks
+      - run: uv run --no-sync ruff check python tests scripts benchmarks
       - run: uv run --no-sync pytest -q tests/test_release.py
       - run: uv run --no-sync python scripts/check_release.py --require-clean
 
@@ -55,6 +55,7 @@ jobs:
         run: cargo fmt --all -- --check
       - run: cargo build --locked --no-default-features
       - run: cargo test --locked --no-default-features
+      - run: cargo test --locked --no-default-features --features benchmark
       - name: Verify Python-independent dependency graph
         shell: bash
         run: |
@@ -69,10 +70,38 @@ jobs:
         if: matrix.toolchain == 'stable'
         run: |
           cargo clippy --locked --no-default-features --all-targets -- -D warnings
-          cargo clippy --locked --features extension-module -- -D warnings
+          cargo clippy --locked --no-default-features --features benchmark --all-targets -- -D warnings
+          cargo clippy --locked --features test-hooks -- -D warnings
       - name: Validate published crate contents and build
         if: matrix.toolchain == 'stable'
         run: cargo publish --dry-run --locked
+
+  python:
+    name: Python tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+      - run: uv sync --locked --extra dev --python ${{ matrix.python }}
+      - name: Install Astropy and sep references on one job
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: uv pip install --only-binary sep astropy "sep==1.4.1"
+      - name: Build the extension with test hooks
+        run: uv run --no-sync maturin develop --release --locked --features test-hooks
+      - name: Require the test hooks
+        run: >-
+          uv run --no-sync python -c
+          'from reducers._core import ndfilters as c; required = ("_DetachProbe", "_test_median_filter_after_snapshot", "_test_median_filter_during_detach", "_test_fixpix_after_snapshot", "_test_fixpix_during_detach"); missing = [n for n in required if not hasattr(c, n)]; __import__("sys").exit("missing test hooks: " + repr(missing)) if missing else None'
+      - run: uv run --no-sync pytest -q
 
   artifacts:
     name: Installed ${{ matrix.artifact }} (Python ${{ matrix.python }})
