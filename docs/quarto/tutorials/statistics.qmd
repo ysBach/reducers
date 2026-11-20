@@ -1,0 +1,262 @@
+---
+title: "Rank and robust statistics"
+---
+
+Each output of a window filter is one statistic of the retained samples in its window
+(those that a `nan` filter does not omit, see [Windows, edges, and missing
+data](windows.qmd)). This page shows how each statistic treats outliers, how reducers
+computes it, and its cost. A robust statistic changes little when a few samples are
+outliers.
+
+![Mean, median, and sigma-clipped mean (the mean after outlier rejection) of the test signal: only the mean follows the spikes.](../images/statistics/overview.png)
+
+Three filters use the same 15-sample windows (an arbitrary length) on the test signal,
+whose 4 spikes add +2.5. A spike adds $2.5/15 \approx 0.17$ to every mean that contains
+it, so the mean rises in the gray bands (the middle band holds two spikes). In the
+bands, the median of $\lvert \text{output} - \text{noise-free signal} \rvert$ is 0.23
+for the mean, 0.045 for the median, and 0.054 for the sigma-clipped mean. Near index 69,
+one window holds both middle spikes. They raise the median by two ranks (0.20 on this
+steep slope) and the standard deviation to 0.82, so the default bound (median + 3 × std
+= 2.54) keeps both spikes, and that one sigma-clipped output equals the mean. Next to
+the NaN gap, the windows hold samples mostly from one side, so all three outputs lag on
+the steep rise (at index 118, the `nanmedian_filter` output is 0.43 below the noise-free
+signal).
+
+Symbols follow the windows page: $x_1, \dots, x_n$ are the $n$ retained samples of one
+window, $m$ is the window length on one axis, and $V$ is the number of window elements
+(positions in the window). Code snippets assume `import numpy as np` and
+`import reducers.ndfilters as ndf`.
+
+## Means
+
+![The values that one output of a 5 x 5 mean reads with each method, and one running-sum step.](../images/statistics/means.png)
+
+The figure shows which values one output pixel (black frame) of a 5 x 5 mean reads with
+each `method` of `mean_filter` and `nanmean_filter`. All methods return
+$\bar x = \frac{1}{n}\sum_i x_i$. `"direct"` (default) sums all $V = 25$ input samples.
+`"separable"` averages 5 samples along y at every pixel (pass 1), then 5 of these
+results along x (pass 2). `"boxcar"` updates a running sum at each step (here
+$15 - 4 + 6 = 17$ along x), and does the same along y. Its work per output does not
+depend on $m$, and its sums are exact, so rounding errors do not accumulate. reducers
+never chooses a method by itself, and no method is an exact replacement for SciPy's
+`uniform_filter`, whose NaN behavior is undefined.
+
+```python
+rng = np.random.default_rng(0)
+image = rng.normal(10.0, 1.0, (256, 256))
+direct = ndf.mean_filter(image, size=15)
+for method in ["separable", "boxcar"]:
+    result = ndf.mean_filter(image, size=15, method=method)
+    print(method, np.abs(result - direct).max())
+# separable 3.552713678800501e-15
+# boxcar 1.7763568394002505e-15
+x = np.array([1.0, np.inf, 3.0, -np.inf, 5.0])
+ndf.mean_filter(x, size=3)  # [inf inf nan -inf -inf]: inf with -inf gives NaN
+```
+
+## Variance and standard deviation
+
+`var_filter` and `std_filter` divide by $n - \mathrm{ddof}$:
+
+$$\mathrm{var} = \frac{1}{n - \mathrm{ddof}} \sum_{i=1}^{n} (x_i - \bar x)^2, \qquad \mathrm{std} = \sqrt{\mathrm{var}}$$
+
+`ddof=0` (default, as in NumPy) gives the population variance and `ddof=1` the sample
+variance. The code subtracts the first retained sample from each sample, divides by the
+largest absolute difference, and sums with compensation (a second sum keeps the rounding
+error of each addition). A large common offset therefore does not erase the scatter.
+`std_filter` multiplies by that divisor after the square root, so it can stay finite
+when the variance overflows. A constant window gives `+0.0`.
+
+```python
+x = np.array([1e16, 1e16 + 2.0, 1e16 + 4.0])
+ndf.var_filter(x, size=3)[1]  # 2.6666666666666665 (exact value 8/3)
+ndf.var_filter(x, size=3, ddof=1)[1]  # 4.0
+ndf.var_filter(x, size=3, ddof=3)[1]  # nan, because n <= ddof
+np.mean(x**2) - np.mean(x) ** 2  # 0.0: the one-pass formula loses the scatter
+```
+
+## Minimum and maximum
+
+![Maximum over 5-sample windows: each output is the larger of two precomputed maxima, one for each part of the window.](../images/statistics/minmax.png)
+
+The figure shows `max_filter` with $m = 5$ on an 11-sample row, with 2 padded samples
+per side (gray, default `reflect`). The van Herk / Gil-Werman algorithm divides the
+padded row into blocks of 5 samples. Row $g$ holds, for each sample, the maximum from
+the start of its block to that sample. Row $h$ holds the maximum from that sample to the
+end of its block. A 5-sample window covers the end of one block and the start of the
+next (or one whole block). $h$ at the window's first sample is the maximum of the first
+part, and $g$ at its last sample is the maximum of the second part, so the window
+maximum is the larger of the two. For the light-blue window (padded indices 3-7, values
+1 4 1 5 9), $h[3] = \max(1, 4) = 4$ and $g[7] = \max(1, 5, 9) = 9$ (brackets hold padded
+indices), so output 3 is 9. Building $g$ and $h$ costs one comparison per sample each,
+and each output one more: about 3 comparisons per sample for any $m$, instead of $m - 1$
+per output for a visit of every window element. `min_filter` works the same way with
+minima, a rectangular `size` runs it along each axis in turn, and a `footprint` window
+visits every window element. Extrema order `-0.0` below `+0.0`, and NaN propagates
+unless a `nan` filter omits it.
+
+```python
+x = np.array([2.0, -0.0, 0.0, np.nan, 5.0])
+ndf.min_filter(x, size=3)  # [-0. -0. nan nan nan]
+ndf.max_filter(x, size=3)  # [ 2.  2. nan nan nan]
+ndf.nanmin_filter(x, size=3)  # [-0. -0. -0.  0.  5.]
+```
+
+## Median and rank
+
+![One step of the histogram median for a 5 x 5 window: the window moves one pixel, 5 samples leave, and 5 enter.](../images/statistics/median_histogram.png)
+
+For `method="histogram"`, the code splits the output into blocks (here one block holds
+all 5 x 5 outputs). For each block, it sorts once the input values that the block's
+windows read, including a 2-pixel border of padded samples (hatched), and replaces each
+value by its rank (0 = smallest). A "bit histogram" is a row of bits, one per rank, and
+a bit is set (blue) while that sample is inside the window. The median of 25 samples is
+the 13th set bit from rank 0 (12 set bits on each side): rank 44, value 11.07, for
+output (y, x) = (2, 1). One step to output (2, 2) clears 5 bits (red x) and sets 5
+(green), and the median becomes rank 40, value 11.01. The code visits the outputs row by
+row and reverses the direction on each row (blue line), so each step moves the window by
+one pixel. An $m \times m$ window therefore clears $m$ bits and sets $m$ bits per
+output, plus one sort per block.
+
+`median_filter`, `nanmedian_filter`, and `rank_filter` return order statistics (the
+$k$-th smallest retained sample) with `method="direct"` (default), `"sortnet"` (a
+sorting network: a fixed sequence of compare-and-swap steps, median only), or
+`"histogram"`. All methods return identical values.
+
+```python
+rng = np.random.default_rng(0)
+image = rng.normal(size=(300, 300))
+direct = ndf.median_filter(image, size=15)
+for method in ["sortnet", "histogram"]:
+    result = ndf.median_filter(image, size=15, method=method)
+    print(method, np.array_equal(direct, result))
+# sortnet True
+# histogram True
+top = ndf.rank_filter(image, rank=-1, size=15, method="histogram")  # -1: largest
+print(np.array_equal(top, ndf.max_filter(image, size=15)))  # True
+```
+
+## Cost versus window size
+
+![Measured call times against window length for the median and mean methods.](../images/statistics/cost.png)
+
+The figure shows call times from [Benchmarks](../performance/filters.qmd) for $m \times m$ windows on
+log axes: medians with one thread (left) and the "Boxcar means" table (right). Compare
+lines only within a panel. From 11 x 11 to 51 x 51 (21.5 times the area) the time grows
+3.3 times for `histogram`, 14.7 times for `direct`, and 60 times for `sortnet`. `boxcar`
+is almost flat, yet about 10 times slower than SciPy at 63 x 63. The benchmark skipped
+calls predicted to exceed 30 s (missing points). The large-window median times are
+provisional, because other jobs loaded the machine during the run.
+
+## Robust location and scale
+
+![Left: the percentile of 4 sorted samples. Right: central-value estimates for one 31 x 31 window that holds part of a star and a cosmic ray.](../images/statistics/estimators.png)
+
+A location statistic estimates the central value of a window, and a scale statistic its
+spread. The figure shows the percentile rule (left) and what each location filter
+returns for one 31 x 31 window (an arbitrary size) with 35 bright samples (right).
+`percentile_filter` sorts the window and interpolates linearly at rank $(n-1)q/100$ for
+percentile $q$: for $q = 25$ and the samples 1, 3, 9, 11, rank 0.75 gives
+$1 + 0.75 \cdot (3 - 1) = 2.5$, as NumPy's `method="linear"`. SciPy's version picks one
+sorted sample instead. The bright samples raise the mean (red). `mode_filter` estimates
+the mode (the peak of the sample distribution) with the Pearson formula
+$\hat m = pM - (p - 1)\bar x$ for the window median $M$. The argument `mode_estimator`
+picks the rule. `"sex"` (default, the rule of the source-detection program SExtractor)
+uses $p = 2.5$, but returns the median when $\lvert \bar x - M \rvert \ge 0.3 s$ ($s$:
+population standard deviation). `"mmm"` uses $p = 3$, the mode formula of the sky
+estimator MMM in the photometry program DAOPHOT, applied once without MMM's clipping.
+`"iraf"` returns the mean when it is below the median, otherwise the `"mmm"` result. The
+argument `pearson` overrides $p$. Because $\hat m - M = (p - 1)(M - \bar x)$, a mean
+above the median puts the estimate below the median. The median, the biweight location
+(a weighted mean whose weights fall to 0 for samples far from the median, as in
+Astropy), and the sigma-clipped values stay within 0.11 of the noise-free background
+(dashed). The sigma-clipped rows use the defaults of the next section. With
+`statistic="mode"`, `sigma_clipped_filter` returns the `mode_filter` estimate of the
+samples that remain instead of their mean. The bright samples inflate the standard
+deviation to 9.68. `mad_filter` returns `scale` times the MAD, the median of
+$\lvert x_i - M \rvert$. The default `scale=1` gives the raw MAD.
+`scale=1.482602218505602` (1 over the 75th percentile of a standard normal distribution)
+makes it an estimate of the standard deviation of Gaussian noise: 1.13 here.
+`biweight_scale_filter` (a spread that gives zero weight to samples far from the median)
+gives 1.10, also close to the noise standard deviation 1.
+
+```python
+x = np.array([1.0, 3.0, np.nan, 9.0, 11.0])  # the window at index 2 reads all of x
+ndf.nanpercentile_filter(x, percentile=25, size=5)[2]  # 2.5, as in the figure
+ndf.nanmad_filter(x, size=5)[2]  # 4.0: median 6, deviations [5, 3, 3, 5]
+y = np.array([9.0, 10.0, 10.0, 10.5, 11.0, 12.0, 13.0])  # mean 10.786, median 10.5
+ndf.mode_filter(y, size=7)[3]  # 10.071 = 2.5 * 10.5 - 1.5 * 10.786
+ndf.mode_filter(y, size=7, mode_estimator="mmm")[3]  # 9.929 = 3 * 10.5 - 2 * 10.786
+ndf.biweight_location_filter(y, size=7)[3]  # 10.453, close to the median
+```
+
+## Sigma clipping
+
+![Clipping passes on one 15 x 15 window that holds part of a bright star and a cosmic ray, with std and MAD spread.](../images/statistics/sigma_clip.png)
+
+Sigma clipping repeats one pass: compute a center $C$ and a spread $D$ of the samples
+that remain, then reject each sample below $C - \sigma_\ell D$ or above $C + \sigma_u D$
+($\sigma_\ell$ = `sigma_lower`, $\sigma_u$ = `sigma_upper`, both 3 here).
+`sigma_clipped_filter` returns the mean of the samples left after the last pass. It
+always omits NaN and infinities before the first pass, so it has no `nan` version. The
+figure shows every pass on the 225 samples of the 15 x 15 window (an arbitrary size),
+one column per pass, with $C$ the median (black) and the bounds dashed. With
+`spread="std"` (left), the bright samples inflate $D$, so the bounds start high and move
+inward over 6 passes that reject samples. Pass 7 rejects none, and the default
+`maxiters=5` stops early (returned mean 10.96, not 10.94). With `spread="mad"` (right),
+$D$ is the MAD scaled to a Gaussian standard deviation, as above. The bright samples
+barely change it, so pass 1 already rejects 33 samples, and the passes stop after 3.
+
+```python
+x = np.array([1.0, np.nan, 2.0, np.inf, 100.0])  # retained: [1, 2, 100], median 2
+ndf.sigma_clipped_filter(x, size=5)[2]  # 34.333333333333336: std 46.4 keeps 100
+ndf.sigma_clipped_filter(x, size=5, spread="mad")[2]  # 1.5: scaled MAD 1.48 rejects 100
+```
+
+## Grey morphology
+
+![Erosion (window minimum), opening (window maximum of the erosion), and white top-hat (data minus opening) over a disk of radius 5 pixels, on a crop of the test image.](../images/statistics/morphology.png)
+
+Grey morphology reshapes bright and dark features with window minima and maxima over a
+flat structuring element (a window shape with no weights), here a disk of radius 5
+pixels, `ndf.kernels.tophat(radius=5, ndim=2) != 0` (orange outline, an arbitrary size).
+Erosion (`min_filter`) replaces each pixel by the minimum in the disk around it. A star
+smaller than the disk vanishes, because every disk over it also holds background pixels.
+Dilation (`grey_dilation`) takes the maximum instead, over the element mirrored through
+its center (a disk stays the same). The opening (`grey_opening`) is the dilation of the
+erosion: it restores bright structure larger than the disk, but not the features that
+the erosion removed. `white_tophat` (data minus opening) keeps only these small bright
+features: stars and cosmic rays. The opening of noise, a maximum of window minima, sits
+below the noise mean, so the top-hat has a positive offset (median 1.8 in star-free
+pixels). NaN propagates, so use `nanmin_filter` or `nanmax_filter` to omit it.
+
+Below, the erosion removes the 1-sample spike, because every 3-sample window over it
+also holds a 1, and it shrinks the 3-sample plateau to one sample. The dilation widens
+that sample back to 3 samples, so the opening keeps the plateau, and the top-hat keeps
+only the spike.
+
+```python
+row = np.array([1.0, 1.0, 5.0, 1.0, 1.0, 1.0, 3.0, 3.0, 3.0, 1.0])
+ndf.min_filter(row, size=3)  # erosion: [1. 1. 1. 1. 1. 1. 1. 3. 1. 1.]
+ndf.grey_opening(row, size=3)  # [1. 1. 1. 1. 1. 1. 3. 3. 3. 1.]
+ndf.white_tophat(row, size=3)  # [0. 0. 4. 0. 0. 0. 0. 0. 0. 0.]
+```
+
+## Rules at a glance
+
+The docstrings in the API reference state the other rules of these functions.
+
+| Topic | Rule |
+|---|---|
+| `method` | Median: `"direct"`, `"sortnet"`, `"histogram"`. `rank_filter`: `"direct"`, `"histogram"`. Mean: `"direct"`, `"separable"`, `"boxcar"`. |
+| Exact results | van Herk min/max equals a visit of every window element exactly. Min, max, rank, and the median of an odd count return an input sample unchanged. A `"direct"` mean stays inside the sample range. |
+| `"boxcar"` mean | Rounds once, to nearest with ties to even. A negative mean that rounds to zero stays `-0.0`. A NaN or infinity stops counting when it leaves the window. Memory: about `2 x input.size x (8L + 32)` bytes, where $L \le 34$ (a proven bound) is the number of 64-bit words in each exact sum. |
+| Extra working memory | `"histogram"`: about 28 bytes per sample of a block and its border (`float64`), up to about $(3m)^2$ samples per thread for $m \ge 32$. `"sortnet"`: $V \times W$ values per thread, $W$ = number of outputs in one row whose windows need no padded samples. |
+| `nan` versions | Order of omission and `min_count`: [Missing data](windows.qmd#missing-data). |
+| Percentile | If one of the two interpolated samples is infinite and the other finite, the result is that infinity. Two finite samples of opposite sign do not overflow. |
+| MAD | Local scatter, including real structure, not a calibrated noise estimate. A finite center with some infinite deviations can give a finite MAD. Large deviations and `scale` do not overflow early. |
+| `mode_estimator` | `"sex"` returns the mean when $s = 0$, as SExtractor's `backguess`. `pearson` must be at least 1. |
+| Sigma clipping | Same defaults as `astropy.stats.sigma_clip` (`sigma=3`, `maxiters=5`, median center, std spread). Thresholds can differ from exact arithmetic at rounding-sensitive values. |
+| Morphology | Equals `scipy.ndimage` for flat structuring elements. A positive `origin` moves the erosion window toward lower indices and the dilation window toward higher indices, as in SciPy. |
+| Cost | Percentile and MAD sort each window. `"direct"` mean, var, and std: $O(NVd)$ for $N$ pixels and $d$ array dimensions. No general speed gain over SciPy is claimed. |
+| Errors | Shape, stride, and allocation arithmetic is checked. A recoverable allocation failure raises `MemoryError`. |

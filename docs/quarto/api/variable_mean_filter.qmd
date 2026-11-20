@@ -1,0 +1,84 @@
+# variable_mean_filter { #reducers.ndfilters.variable_mean_filter }
+
+```python
+ndfilters.variable_mean_filter(
+    array,
+    size=None,
+    *,
+    radius=None,
+    mode='reflect',
+    cval=0.0,
+)
+```
+
+Apply a mean filter with a separate rectangular window at each pixel.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window size per pixel. Shape ``array.shape`` uses one size on every axis. Shape ``(array.ndim, *array.shape)`` gives one size per axis: ``size[a]`` is the map for axis ``a``. Entries must be positive. Pixel ``i`` with window size ``s`` averages input indices ``i - s // 2`` through ``i - s // 2 + s - 1`` on each axis, as `mean_filter` does with ``origin=0``. Pass `size` or `radius`, not both.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window half-width per pixel, with the same shapes as `size`. A radius ``r`` gives the centered window size ``2 * r + 1``. Entries must be nonnegative.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis: `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. A scalar broadcasts to every axis. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New C-contiguous array with the input shape and dtype. A window with NaN gives NaN. Infinities follow `mean_filter`.
+
+## Notes {.doc-section .doc-section-notes}
+
+`size` and `radius` must have an integer dtype. Round or clip
+floating-point values before the call. Windows can exceed the axis length.
+Padded samples enter the mean like other samples, so a value that the
+boundary mode copies twice counts twice.
+
+The filter sums in float64 with summed-area tables (integral images), so
+the cost per pixel does not depend on the window size. Each table entry
+holds the sum of all samples before it on every axis. The tables are
+built with one prefix-sum (running-sum) pass per axis. Each pass uses
+compensated summation, which tracks the rounding error of each addition
+and adds the total error back. Each table entry is rounded to float64. A window sum
+subtracts table entries, so its absolute error scales with the prefix
+sums rather than the window sum. Derived first-order bound for a
+window inside the array: ``2**-53 * 2**ndim * ndim * sum(abs(array))``
+per window sum. Boundary windows combine more table entries. Use
+``mean_filter(method='boxcar')`` for exact fixed-size windows. A finite
+input whose absolute sum overflows float64 raises `ValueError`.
+
+One huge finite value, such as a ``1e30`` sentinel, enters most table
+entries. Its rounding error then appears in windows far from it. Set such
+values to NaN and use `nanvariable_mean_filter`.
+
+The tables use 8 bytes per element of a grid with each axis one longer
+than `array`. Each nonfinite category present in the input (NaN,
+``+inf``, ``-inf``) adds one more such table.
+
+## Examples {.doc-section .doc-section-examples}
+
+Pixel 3 has radius 2, so it averages indices 1 to 5. Index 5 lies beyond
+the end, and ``mode="nearest"`` repeats the last sample there:
+``(2 + 3 + 4 + 5 + 5) / 5 = 3.8``.
+
+```python
+>>> import numpy as np
+>>> import reducers.ndfilters as ndf
+>>> row = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+>>> ndf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
+array([1. , 2. , 3. , 3.8, 5. ])
+```

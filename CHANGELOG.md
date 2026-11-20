@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Merge the `ndfiltrs` 0.2.0 package into `reducers`. Its filters are now
+  `reducers.ndfilters` (short name `ndf`), `fixpix` is
+  `reducers.interpolate.fixpix`, and `mesh_background` and `MeshBackground`
+  are in `reducers.background`. The Rust code is `reducers::ndfilters`.
+- `reducers.get_num_threads` replaces `ndfiltrs.get_num_threads`. Both read
+  the one Rayon global thread pool.
+- Ship `py.typed`.
+- Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
+  the Rust benchmark.
+
 ## 0.4.2 - 2026-11-20
 
 - Adopt BSD-3-Clause for the project and retain the imcombiners attribution.

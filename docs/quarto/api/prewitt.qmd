@@ -1,0 +1,55 @@
+# prewitt { #reducers.ndfilters.prewitt }
+
+```python
+ndfilters.prewitt(array, axis=-1, *, mode='reflect', cval=0.0)
+```
+
+Calculate an N-dimensional Prewitt filter along a specified axis.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**axis**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [-1]{.parameter-default}</code>
+
+:   The axis of `array` along which to calculate the gradient. Default is `-1`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per array axis: `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Filtered array of the same shape and floating dtype as `array`.
+
+## Notes {.doc-section .doc-section-notes}
+
+The filter applies an N-dimensional correlation kernel formed by an outer
+product. Along `axis`, the factor is the central difference ``[-1, 0, 1]``.
+Every other axis uses the smoothing filter ``[1, 1, 1]``.
+For 1-D inputs, this reduces to ``[-1, 0, 1]``.
+
+The sign convention yields positive values where sample values increase with
+array index (gradient pointing in the positive coordinate direction).
+
+A NaN sample makes an output NaN only where a nonzero kernel weight falls
+on it. Samples under zero weights are skipped. For example, in a 2-D image
+with one interior NaN column, ``prewitt(image, axis=-1)`` is NaN only in
+the two neighboring columns, because the center weight along `axis` is
+zero. With ``axis=0``, the NaN column and both neighbors are NaN.
+
+There are no NaN-aware variants. `nanconvolve` and `nancorrelate` reject
+negative weights, so they cannot apply this kernel. For derivatives of
+data with NaN, use ``nansavgol_filter(..., deriv=...)``. It
+differentiates a local polynomial fit, not the Prewitt kernel. Its
+output is NaN where a window keeps fewer samples than the polynomial has
+terms. As an alternative, repair the NaN pixels first with
+``fixpix(array, mask=np.isnan(array))``.

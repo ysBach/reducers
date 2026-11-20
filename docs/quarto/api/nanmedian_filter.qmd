@@ -1,0 +1,73 @@
+# nanmedian_filter { #reducers.ndfilters.nanmedian_filter }
+
+```python
+ndfilters.nanmedian_filter(
+    array,
+    size=None,
+    *,
+    footprint=None,
+    origin=0,
+    mode='reflect',
+    cval=0.0,
+    ignore_inf=False,
+    min_count=1,
+    method='direct',
+)
+```
+
+Apply an N-dimensional median filter while omitting NaN values.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. A scalar broadcasts to every axis. A tuple has one entry per axis. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window with as many dimensions as `array`. The function uses positions where `footprint` is nonzero. Use it for disks, rings, or other non-rectangular windows, for example ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis, as in `median_filter`. Default is `0`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis. It sets the padded samples beyond the array edges, as in `median_filter`. A scalar broadcasts to every axis. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. A NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is `True`. Default is `0.0`.
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Omit positive and negative infinity when `True`. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Minimum number of retained samples required for a result. Retained samples are the samples in the window that are not omitted. Default is `1`.
+
+<code>[**method**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'direct\', \'sortnet\', \'histogram\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'direct\']{.parameter-default}</code>
+
+:   `'direct'` (default) selects each window's median independently. `'sortnet'` uses an exact comparator network (a fixed sequence of compare-and-swap steps that does not depend on the data) with the same omission rules and results, including footprints and shifted origins. `'histogram'` slides a histogram of sample ranks with the same omission rules and results. It requires `size` and rejects `footprint`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New writable, aligned, C-contiguous array that owns its data, with the input shape and dtype. Positions with fewer than `min_count` retained samples contain canonical NaN (bit pattern ``0x7fc00000`` for `float32`, ``0x7ff8000000000000`` for `float64`).
+
+## Notes {.doc-section .doc-section-notes}
+
+This function always omits NaNs. Padded samples count toward `min_count`
+like other samples. It is not a drop-in SciPy replacement.
+SciPy's median filter does not expose these omission semantics.
+All methods apply the same `min_count`, midpoint, and signed-zero rules.
+`'sortnet'` needs extra working memory where consecutive windows along the
+last axis lie fully inside the array. `'histogram'` cost per output is
+proportional to the number of window elements divided by the largest
+window length. No method is fastest for every window.

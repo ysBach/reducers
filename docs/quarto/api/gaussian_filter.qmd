@@ -1,0 +1,81 @@
+# gaussian_filter { #reducers.ndfilters.gaussian_filter }
+
+```python
+ndfilters.gaussian_filter(
+    array,
+    sigma,
+    *,
+    order=0,
+    mode='reflect',
+    cval=0.0,
+    truncate=4.0,
+    radius=None,
+    axes=None,
+    method='direct',
+)
+```
+
+Smooth an array or calculate a sampled Gaussian derivative.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**sigma**]{.parameter-name} [:]{.parameter-annotation-sep} [float or tuple of float]{.parameter-annotation}</code>
+
+:   Finite nonnegative Gaussian standard deviation in pixels, per selected axis (an axis listed in `axes`; by default every axis). A scalar broadcasts.
+
+<code>[**order**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Nonnegative derivative order per selected axis. Default is `0` (smoothing). A scalar broadcasts. ``order=(1, 0)`` differentiates only the first selected axis. Positive orders require positive `sigma`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per selected axis: `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+<code>[**truncate**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [4.0]{.parameter-default}</code>
+
+:   Nonnegative kernel radius in units of `sigma`. Used only when `radius` is absent. The radius is ``floor(truncate * sigma + 0.5)``, as in `scipy.ndimage.gaussian_filter`. `kernels.gaussian` uses ``ceil(truncate * sigma)`` (without rotation) instead, so its default kernel can be longer: for ``sigma=1.1``, 11 elements against 9 here. `convolve` with that kernel then differs from this function. Default is `4.0`.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Exact nonnegative radius per selected axis, overriding `truncate`. Kernel lengths are ``2 * radius + 1``.
+
+<code>[**axes**]{.parameter-name} [:]{.parameter-annotation-sep} [tuple of int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Unique axes to filter. Negative axes are valid. Default selects every axis. Tuple parameters follow the order of `axes`.
+
+<code>[**method**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'direct\', \'separable\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'direct\']{.parameter-default}</code>
+
+:   Default `'direct'` uses a dense N-D kernel. `'separable'` smooths one axis at a time with 1-D kernels. `'separable'` supports order zero only. It also requires the product of the smallest positive weight of each 1-D kernel to be at least the smallest normal `float64` number (IEEE 754, about 2.2e-308). Use `'direct'` for derivatives or when that product underflows.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype.
+
+## Notes {.doc-section .doc-section-notes}
+
+Order-zero coefficients are samples of a Gaussian, normalized to sum to
+one. Derivative coefficients are the analytic derivatives of that
+normalized Gaussian. The n-th derivative of a Gaussian is a Hermite
+polynomial times the Gaussian. The derivative coefficients are not forced
+to sum to zero.
+Smoothing divides by the sum of the computed weights, and NaNs still
+propagate. A window of one finite constant value therefore keeps
+that value, despite coefficient rounding. ``sigma=0`` is an identity
+kernel for order zero. Zero coefficients do not propagate NaNs or
+infinities. Other nonfinite rules follow `convolve`.
+
+The direct method costs work proportional to the number of kernel
+elements. The separable method costs work proportional to the sum of the
+1-D kernel lengths. Rounding can differ because the separable method sums
+along one axis at a time. Both accumulate in `float64` and cast once to
+the input dtype. Neither method uses an FFT (fast Fourier transform).

@@ -1,0 +1,60 @@
+# mad_filter { #reducers.ndfilters.mad_filter }
+
+```python
+ndfilters.mad_filter(
+    array,
+    size=None,
+    *,
+    footprint=None,
+    origin=0,
+    scale=1.0,
+    mode='reflect',
+    cval=0.0,
+)
+```
+
+Calculate the median absolute deviation (MAD) in each window.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. A scalar broadcasts to every axis. A tuple has one entry per axis. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window with as many dimensions as `array`. Nonzero entries select samples. Pass `size` or `footprint`, not both.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis, as in `median_filter`. Default is `0`.
+
+<code>[**scale**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [1.0]{.parameter-default}</code>
+
+:   Finite nonnegative multiplier applied to the MAD. Default is `1.0`, giving the unscaled deviation in the same units as `array`. About `1.4826` (``1 / 0.67449``, one over the standard normal 75th percentile) makes the result estimate the standard deviation of Gaussian noise.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype.
+
+## Notes {.doc-section .doc-section-notes}
+
+The statistic is ``scale * median(abs(x - median(x)))`` for the samples
+`x` of each window. A window that contains a NaN gives NaN. Infinities
+enter the statistic. Undefined deviations such as ``inf - inf`` produce
+NaN. Each median uses the average of the two central values when its
+sample count is even.

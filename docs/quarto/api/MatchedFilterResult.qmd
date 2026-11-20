@@ -1,0 +1,21 @@
+# MatchedFilterResult { #reducers.ndfilters.MatchedFilterResult }
+
+```python
+ndfilters.MatchedFilterResult()
+```
+
+Maps returned by `matched_filter`.
+
+## Attributes {.doc-section .doc-section-attributes}
+
+<code>[**snr**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Signal-to-noise ratio of the filtered sum.
+
+<code>[**amplitude**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Estimated template amplitude at each position.
+
+<code>[**variance**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Variance of `amplitude`.

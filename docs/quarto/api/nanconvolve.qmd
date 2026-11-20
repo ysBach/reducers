@@ -1,0 +1,60 @@
+# nanconvolve { #reducers.ndfilters.nanconvolve }
+
+```python
+ndfilters.nanconvolve(
+    array,
+    weights,
+    *,
+    mode='reflect',
+    cval=0.0,
+    origin=0,
+    ignore_inf=False,
+    min_count=1,
+)
+```
+
+Smooth with a nonnegative kernel, omitting NaNs and normalizing weights.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**weights**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Finite nonnegative coefficients with as many dimensions as the input and at least one positive entry. The function rejects signed derivative kernels.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per input axis: `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. A NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is `True`. Default is `0.0`.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Shift of the kernel center per axis, as in `convolve`. Default is `0`.
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Also omit infinities when `True`. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Minimum number of retained samples with positive weight. Padded samples count toward `min_count` like other samples. Must lie between `1` and the number of positive weights. Default is `1`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array that owns its data, with the input shape and dtype. An output with fewer than `min_count` retained samples is the canonical quiet NaN (one fixed NaN bit pattern per dtype), with no warning.
+
+## Notes {.doc-section .doc-section-notes}
+
+Each output is the weighted sum of the retained samples divided by the
+sum of their weights. For example, weights ``[1, 1, 1]`` produce a mean,
+even on entirely finite input. Retained infinities of one sign produce
+that infinity. Opposing signs produce NaN. Window elements with zero
+weight never participate in values or counts.

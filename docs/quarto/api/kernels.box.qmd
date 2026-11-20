@@ -1,0 +1,27 @@
+# kernels.box { #reducers.ndfilters.kernels.box }
+
+```python
+ndfilters.kernels.box(size, ndim=None, *, normalize=True)
+```
+
+Return a uniform N-dimensional box kernel.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}</code>
+
+:   Pixel length on each axis. A scalar requires `ndim`. Lengths may be even.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Number of axes when `size` is scalar.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the weights by their sum.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights.

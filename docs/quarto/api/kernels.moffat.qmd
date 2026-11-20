@@ -1,0 +1,63 @@
+# kernels.moffat { #reducers.ndfilters.kernels.moffat }
+
+```python
+ndfilters.kernels.moffat(
+    alpha,
+    beta,
+    *,
+    ndim=None,
+    rotation=None,
+    radius,
+    oversample=1,
+    normalize=True,
+)
+```
+
+Return a sampled Moffat kernel with an explicit radius.
+
+The Moffat profile falls as a power of the distance far from its center.
+It is a common model of the image of a star (the point spread function,
+PSF).
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**alpha**]{.parameter-name} [:]{.parameter-annotation-sep} [float or sequence of float]{.parameter-annotation}</code>
+
+:   Positive width parameters in pixels along the principal axes (the symmetry axes of the profile). A scalar applies to every axis and needs `ndim` unless `rotation` supplies it. Divide each principal-axis coordinate by its `alpha`. Let ``d`` be the Euclidean norm of the divided coordinates. The profile is ``(1 + d**2)**(-beta)``. It falls to ``2**(-beta)`` of its peak at ``d = 1``.
+
+<code>[**beta**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}</code>
+
+:   Positive power-law exponent.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Number of array axes. If omitted, the function infers it from an `alpha` sequence or `rotation`.
+
+<code>[**rotation**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Orthogonal matrix. Column ``p`` is the direction of principal axis ``p`` (the axis of ``alpha[p]``), with components in array-axis order. The function checks orthogonality with `numpy.allclose` to allow floating-point round-off.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}</code>
+
+:   Required nonnegative kernel radius per array axis. The kernel has ``2 * radius + 1`` pixels per axis. This heavy-tailed profile falls so slowly that it needs an explicit radius to end the kernel.
+
+<code>[**oversample**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Oversampling factor: the number of subpixels per axis. The function splits each pixel into ``oversample**ndim`` equal subpixels and averages the profile at their centers.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the sampled profile by its sum.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights with an odd length on each axis.
+
+## Notes {.doc-section .doc-section-notes}
+
+Along each principal axis, the full width at half maximum is
+``2 * alpha * sqrt(2**(1 / beta) - 1)``.
+`astropy.convolution.Moffat2DKernel(gamma, alpha)` maps to `alpha=gamma`,
+`beta=alpha` here.

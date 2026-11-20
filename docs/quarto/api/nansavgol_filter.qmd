@@ -1,0 +1,110 @@
+# nansavgol_filter { #reducers.ndfilters.nansavgol_filter }
+
+```python
+ndfilters.nansavgol_filter(
+    array,
+    window_length,
+    polyorder,
+    deriv=0,
+    delta=1.0,
+    *,
+    axes=None,
+    basis='total',
+    weights=None,
+    mode='interp',
+    cval=0.0,
+    mask=None,
+    ignore_inf=False,
+    min_count=None,
+)
+```
+
+Fit a local polynomial to the retained samples of each window.
+
+The retained samples of a window are the samples left after the function
+omits NaNs, samples marked by `mask`, and infinities when `ignore_inf` is
+`True`.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**window_length**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}</code>
+
+:   As in `savgol_filter`.
+
+<code>[**polyorder**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}</code>
+
+:   As in `savgol_filter`.
+
+<code>[**deriv**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   As in `savgol_filter`. Default is `0`.
+
+<code>[**delta**]{.parameter-name} [:]{.parameter-annotation-sep} [float or tuple of float]{.parameter-annotation}[, default =]{.parameter-default-sep} [1.0]{.parameter-default}</code>
+
+:   As in `savgol_filter`. Default is `1.0`.
+
+<code>[**axes**]{.parameter-name} [:]{.parameter-annotation-sep} [tuple of int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   As in `savgol_filter`. Default selects every axis.
+
+<code>[**basis**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'total\', \'per_axis\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'total\']{.parameter-default}</code>
+
+:   As in `savgol_filter`. Default is `'total'`.
+
+<code>[**weights**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   As in `savgol_filter`. Default is uniform weights.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'interp\']{.parameter-default}</code>
+
+:   As in `savgol_filter`. Default is `'interp'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. A NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is `True`. Default is `0.0`.
+
+<code>[**mask**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Boolean array with the input shape. `True` marks samples to omit, in addition to NaNs. Default is no mask.
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Also omit infinite samples. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Smallest number of retained positive-weight samples for a finite result. Padded samples count toward `min_count` like other samples. Default `None` uses the number of polynomial terms, the fewest samples that can determine the fit.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype.
+
+## See Also {.doc-section .doc-section-see-also}
+
+savgol_filter : The same fit with NaN propagation.
+
+## Notes {.doc-section .doc-section-notes}
+
+A window with no omitted samples uses the fixed coefficients of
+`savgol_filter`. A window with omitted samples solves its own
+least-squares problem in `float64` with only the retained samples. Its
+result is the value or derivative of that polynomial, not a renormalized
+weighted sum.
+
+A window gives NaN when fewer than `min_count` samples remain, or when
+the retained samples do not determine the polynomial. The weighted design
+matrix has one row per retained sample and one column per polynomial
+term. Each row holds the terms evaluated at the sample offset, times the
+square root of the sample weight. Offsets are scaled to ``[-1, 1]`` per
+axis. Let ``s_min`` and ``s_max`` be the smallest and largest singular
+values of this matrix (from its SVD, a standard matrix decomposition).
+The polynomial is undetermined when ``s_min <= s_max * max(n, r) * eps``,
+for ``n`` retained samples, ``r`` terms, and ``eps`` the `float64`
+machine epsilon (about 2.2e-16). This is the default tolerance of
+`numpy.linalg.matrix_rank`.

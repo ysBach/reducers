@@ -1,0 +1,89 @@
+# nanmode_filter { #reducers.ndfilters.nanmode_filter }
+
+```python
+ndfilters.nanmode_filter(
+    array,
+    size=None,
+    *,
+    footprint=None,
+    origin=0,
+    mode_estimator='sex',
+    pearson=None,
+    mode='reflect',
+    cval=0.0,
+    ignore_inf=False,
+    min_count=1,
+)
+```
+
+Estimate the local mode from window mean, median, and spread, omitting NaNs.
+
+The Pearson mode ``pearson * median - (pearson - 1) * mean`` estimates the
+mode (the peak of the distribution of the retained samples) from their
+median and mean.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. A scalar broadcasts to every axis. A tuple has one entry per axis. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window with as many dimensions as `array`. Nonzero entries select samples. Pass `size` or `footprint`, not both.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis, as in `median_filter`. Default is `0`.
+
+<code>[**mode_estimator**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'sex\', \'mmm\', \'iraf\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'sex\']{.parameter-default}</code>
+
+:   Rule that turns the mean, median, and standard deviation into a mode estimate. Notes describes each rule. Default is `'sex'`.
+
+<code>[**pearson**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``. It must be at least `1` (SExtractor's `BACK_PEARSON`). `None` uses `2.5` for `'sex'` and `3` for `'mmm'` and `'iraf'`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. A NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is `True`. Default is `0.0`.
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Also omit infinities when `True`. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Required retained samples per window. Default is `1`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype. A window gives NaN when it has fewer than `min_count` retained samples or when a retained sample is infinite.
+
+## Notes {.doc-section .doc-section-notes}
+
+The rules for `mode_estimator`, with `std` the population standard
+deviation (``ddof=0``) of the retained samples:
+
+- `'sex'`: the rule of SExtractor, a source-detection program
+  (its `backguess` routine). It gives the mean when `std` is zero, else
+  the median when ``abs(mean - median) >= 0.3 * std``, else the Pearson
+  mode with default `pearson` 2.5.
+- `'mmm'`: the Pearson mode with default `pearson` 3. This is the mode
+  formula of MMM, the sky estimator of the DAOPHOT photometry program,
+  applied once, without MMM's iterative clipping.
+- `'iraf'`: the mean when it is below the median, otherwise the `'mmm'`
+  result.
+
+This function does not clip samples. For a SExtractor-like background,
+use ``sigma_clipped_filter(..., maxiters=None, statistic="mode")``.

@@ -1,0 +1,65 @@
+# rank_filter { #reducers.ndfilters.rank_filter }
+
+```python
+ndfilters.rank_filter(
+    array,
+    rank,
+    size=None,
+    *,
+    footprint=None,
+    origin=0,
+    mode='reflect',
+    cval=0.0,
+    method='direct',
+)
+```
+
+Return the value of a given rank in each sorted window.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**rank**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}</code>
+
+:   Zero-based position in ascending order. `0` is the minimum. Negative values count from the maximum (`-1`), as in SciPy. It must satisfy ``-n <= rank < n``, where `n` is the number of window elements.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. A scalar broadcasts to every axis. A tuple has one entry per axis. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window with as many dimensions as `array`. The function uses positions where `footprint` is nonzero. Pass `size` or `footprint`, not both.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis, as in `median_filter`. Default is `0`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis. It sets the padded samples beyond the array edges, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+<code>[**method**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'direct\', \'histogram\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'direct\']{.parameter-default}</code>
+
+:   `'direct'` (default) selects each window's value independently. `'histogram'` slides a histogram of sample ranks with the same results, as in `median_filter`. It requires `size` and rejects `footprint`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New C-contiguous array that owns its data, with the input shape and dtype.
+
+## Notes {.doc-section .doc-section-notes}
+
+NaNs propagate. Ordering is total: `-0.0` sorts before `+0.0`, matching
+`min_filter` and `max_filter`. There is no NaN-omitting rank filter: after
+omission the sample count varies, so a fixed rank has no stable meaning.
+`nanmin_filter`, `nanmax_filter`, `nanmedian_filter`, and
+`nanpercentile_filter` cover the rank-like statistics.

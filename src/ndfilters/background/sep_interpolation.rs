@@ -1,5 +1,5 @@
 //! Interpolate already-estimated SEP background nodes in row-major order.
-//! The black-box measurements are described in `docs/background.md`.
+//! The black-box measurements are described in `docs/quarto/guides/background.qmd`.
 
 use crate::ndfilters::FilterFloat;
 use rayon::prelude::*;

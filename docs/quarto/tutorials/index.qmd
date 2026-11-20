@@ -1,0 +1,69 @@
+---
+title: "Tutorials"
+---
+
+Short tutorials show how the `reducers.ndfilters`, `reducers.interpolate`, and
+`reducers.background` functions work. Start with the
+[filter quickstart](quickstart.qmd). Every page uses the
+same test signal (a 1-D array) and test image (a 2-D array). Read them in
+order: the first page defines the window (the samples behind each output
+value). The [API reference](../api/index.qmd) lists every signature and
+parameter.
+
+::: {.grid}
+
+::: {.g-col-12 .g-col-md-6}
+### [1. Windows, edges, and missing data](windows.qmd)
+
+[![](../images/windows/overview.png)](windows.qmd)
+
+Which samples enter each window: window shape and offset, padded samples
+beyond the edges, NaN and infinity handling, accepted arrays, and threads.
+:::
+
+::: {.g-col-12 .g-col-md-6}
+### [2. Rank and robust statistics](statistics.qmd)
+
+[![](../images/statistics/overview.png)](statistics.qmd)
+
+Which statistic of the window: mean, variance, minimum and maximum, median,
+percentiles, outlier-resistant statistics, and grey morphology (combinations
+of window minima and maxima).
+:::
+
+::: {.g-col-12 .g-col-md-6}
+### [3. Kernels and linear filters](linear.qmd)
+
+[![](../images/linear/overview.png)](linear.qmd)
+
+Which weighted sum: convolution and correlation, kernels (weight arrays),
+smoothing that skips NaNs, Gaussian derivatives, local polynomial
+(Savitzky-Golay) fits, and per-pixel window sizes.
+:::
+
+::: {.g-col-12 .g-col-md-6}
+### [4. Background, noise, and detection](background.qmd)
+
+[![](../images/background/overview.png)](background.qmd)
+
+Background and noise (RMS) maps from a grid of image cells, the variance of a
+convolved image, and signal-to-noise (S/N) maps for source detection.
+:::
+
+::: {.g-col-12 .g-col-md-6}
+### [5. Repairing bad pixels](fixpix.qmd)
+
+[![](../images/fixpix/overview.png)](fixpix.qmd)
+
+Replace only known bad pixels by linear interpolation, a median, or a weighted
+mean.
+:::
+
+::: {.g-col-12 .g-col-md-6}
+### [6. Example: estimate sky background](sky-background.qmd)
+
+Fit background and RMS maps to a star field with a known sky, then compare
+them with sep and photutils.
+:::
+
+:::

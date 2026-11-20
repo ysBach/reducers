@@ -60,3 +60,133 @@ Finite-only clipping with reusable settings and fused mean/median outputs.
 | [sigclip_restored_flags](sigclip_restored_flags.qmd#reducers.sigclip_restored_flags) | Return per-sample restored-candidate flags for sigma clipping. |
 | [grow_mask](grow_mask.qmd#reducers.grow_mask) | Dilate a stack mask over spatial axes by an exact Euclidean radius. |
 | [SigClip](sigclip-settings.qmd#reducers.SigClip) | Reusable, immutable settings for axis-0 sigma clipping. |
+
+## Neighborhood statistics (reducers.ndfilters)
+
+Statistics over a rectangular window (size) or any window shape (footprint). The output keeps the input shape and float dtype.
+
+| | |
+| --- | --- |
+| [median_filter](median_filter.qmd#reducers.ndfilters.median_filter) | Apply an N-dimensional median filter. |
+| [nanmedian_filter](nanmedian_filter.qmd#reducers.ndfilters.nanmedian_filter) | Apply an N-dimensional median filter while omitting NaN values. |
+| [mean_filter](mean_filter.qmd#reducers.ndfilters.mean_filter) | Apply an N-dimensional mean filter. |
+| [nanmean_filter](nanmean_filter.qmd#reducers.ndfilters.nanmean_filter) | Apply an N-dimensional mean filter while omitting NaN values. |
+| [min_filter](min_filter.qmd#reducers.ndfilters.min_filter) | Apply an N-dimensional minimum filter. |
+| [nanmin_filter](nanmin_filter.qmd#reducers.ndfilters.nanmin_filter) | Apply an N-dimensional minimum filter while omitting NaN values. |
+| [max_filter](max_filter.qmd#reducers.ndfilters.max_filter) | Apply an N-dimensional maximum filter. |
+| [nanmax_filter](nanmax_filter.qmd#reducers.ndfilters.nanmax_filter) | Apply an N-dimensional maximum filter while omitting NaN values. |
+| [var_filter](var_filter.qmd#reducers.ndfilters.var_filter) | Apply an N-dimensional variance filter. |
+| [nanvar_filter](nanvar_filter.qmd#reducers.ndfilters.nanvar_filter) | Apply an N-dimensional variance filter while omitting NaN values. |
+| [std_filter](std_filter.qmd#reducers.ndfilters.std_filter) | Apply an N-dimensional standard deviation filter. |
+| [nanstd_filter](nanstd_filter.qmd#reducers.ndfilters.nanstd_filter) | Apply an N-dimensional standard deviation filter while omitting NaNs. |
+| [rank_filter](rank_filter.qmd#reducers.ndfilters.rank_filter) | Return the value of a given rank in each sorted window. |
+
+## Robust neighborhood statistics (reducers.ndfilters)
+
+Statistics that resist outliers: percentiles, median absolute deviation (MAD), sigma clipping (repeated rejection of samples far from the center), mode estimates, and biweight estimates.
+
+| | |
+| --- | --- |
+| [percentile_filter](percentile_filter.qmd#reducers.ndfilters.percentile_filter) | Calculate a linearly interpolated percentile in each window. |
+| [nanpercentile_filter](nanpercentile_filter.qmd#reducers.ndfilters.nanpercentile_filter) | Calculate local percentiles after omitting NaNs. |
+| [mad_filter](mad_filter.qmd#reducers.ndfilters.mad_filter) | Calculate the median absolute deviation (MAD) in each window. |
+| [nanmad_filter](nanmad_filter.qmd#reducers.ndfilters.nanmad_filter) | Calculate local median absolute deviations after omitting NaNs. |
+| [sigma_clipped_filter](sigma_clipped_filter.qmd#reducers.ndfilters.sigma_clipped_filter) | Reject local outliers iteratively, then summarize the retained samples. |
+| [mode_filter](mode_filter.qmd#reducers.ndfilters.mode_filter) | Estimate the local mode from window mean, median, and spread. |
+| [nanmode_filter](nanmode_filter.qmd#reducers.ndfilters.nanmode_filter) | Estimate the local mode from window mean, median, and spread, omitting NaNs. |
+| [biweight_location_filter](biweight_location_filter.qmd#reducers.ndfilters.biweight_location_filter) | Calculate Tukey's biweight location in each window. |
+| [nanbiweight_location_filter](nanbiweight_location_filter.qmd#reducers.ndfilters.nanbiweight_location_filter) | Calculate Tukey's biweight location in each window, omitting NaNs. |
+| [biweight_scale_filter](biweight_scale_filter.qmd#reducers.ndfilters.biweight_scale_filter) | Calculate the local biweight scale (a robust spread). |
+| [nanbiweight_scale_filter](nanbiweight_scale_filter.qmd#reducers.ndfilters.nanbiweight_scale_filter) | Calculate the local biweight scale (a robust spread), omitting NaNs. |
+
+## Per-pixel windows (reducers.ndfilters)
+
+Means whose rectangular window size changes from pixel to pixel.
+
+| | |
+| --- | --- |
+| [variable_mean_filter](variable_mean_filter.qmd#reducers.ndfilters.variable_mean_filter) | Apply a mean filter with a separate rectangular window at each pixel. |
+| [nanvariable_mean_filter](nanvariable_mean_filter.qmd#reducers.ndfilters.nanvariable_mean_filter) | Apply a per-pixel-window mean filter while omitting NaN values. |
+
+## Convolution and correlation (reducers.ndfilters)
+
+Weighted sums over each window, or weighted means that omit NaNs. The section also covers variance propagation and signal-to-noise (S/N) maps of a template fit.
+
+| | |
+| --- | --- |
+| [convolve](convolve.qmd#reducers.ndfilters.convolve) | Convolve an array with a finite, real N-D kernel. |
+| [correlate](correlate.qmd#reducers.ndfilters.correlate) | Correlate an array with a finite, real N-D kernel. |
+| [nanconvolve](nanconvolve.qmd#reducers.ndfilters.nanconvolve) | Smooth with a nonnegative kernel, omitting NaNs and normalizing weights. |
+| [nancorrelate](nancorrelate.qmd#reducers.ndfilters.nancorrelate) | Apply normalized nonnegative correlation while omitting NaNs. |
+| [convolve_variance](convolve_variance.qmd#reducers.ndfilters.convolve_variance) | Convolve an array and propagate its per-pixel variance. |
+| [nanconvolve_variance](nanconvolve_variance.qmd#reducers.ndfilters.nanconvolve_variance) | Smooth with a nonnegative kernel, omit NaNs, and propagate variance. |
+| [matched_filter](matched_filter.qmd#reducers.ndfilters.matched_filter) | Fit a template amplitude at every position and map its significance. |
+| [MatchedFilterResult](MatchedFilterResult.qmd#reducers.ndfilters.MatchedFilterResult) | Maps returned by `matched_filter`. |
+
+## Gaussian filters (reducers.ndfilters)
+
+Gaussian smoothing and derivatives, with an optional kernel radius in pixels.
+
+| | |
+| --- | --- |
+| [gaussian_filter](gaussian_filter.qmd#reducers.ndfilters.gaussian_filter) | Smooth an array or calculate a sampled Gaussian derivative. |
+| [nangaussian_filter](nangaussian_filter.qmd#reducers.ndfilters.nangaussian_filter) | Smooth with a Gaussian, omitting NaNs and dividing by the retained weight. |
+| [gaussian_laplace](gaussian_laplace.qmd#reducers.ndfilters.gaussian_laplace) | Apply the sum of selected-axis Gaussian second derivatives. |
+| [gaussian_gradient_magnitude](gaussian_gradient_magnitude.qmd#reducers.ndfilters.gaussian_gradient_magnitude) | Calculate the Euclidean magnitude of Gaussian first derivatives. |
+
+## Savitzky-Golay filters (reducers.ndfilters)
+
+Least-squares polynomial fits in each window, and their derivatives. nansavgol_filter omits NaNs.
+
+| | |
+| --- | --- |
+| [savgol_filter](savgol_filter.qmd#reducers.ndfilters.savgol_filter) | Fit a local polynomial in each window; NaNs propagate. |
+| [nansavgol_filter](nansavgol_filter.qmd#reducers.ndfilters.nansavgol_filter) | Fit a local polynomial to the retained samples of each window. |
+
+## Kernels (reducers.ndfilters)
+
+N-D weight arrays for convolution, and window shapes (footprints) for window filters.
+
+| | |
+| --- | --- |
+| [kernels.box](kernels.box.qmd#reducers.ndfilters.kernels.box) | Return a uniform N-dimensional box kernel. |
+| [kernels.tophat](kernels.tophat.qmd#reducers.ndfilters.kernels.tophat) | Return the sampled fraction of each pixel inside an N-dimensional ball. |
+| [kernels.ring](kernels.ring.qmd#reducers.ndfilters.kernels.ring) | Return the sampled fraction of each pixel inside an N-dimensional shell. |
+| [kernels.gaussian](kernels.gaussian.qmd#reducers.ndfilters.kernels.gaussian) | Return a sampled Gaussian kernel with optional rotated principal axes. |
+| [kernels.moffat](kernels.moffat.qmd#reducers.ndfilters.kernels.moffat) | Return a sampled Moffat kernel with an explicit radius. |
+| [kernels.student_t](kernels.student_t.qmd#reducers.ndfilters.kernels.student_t) | Return a sampled multivariate Student-t kernel with an explicit radius. |
+| [kernels.sample](kernels.sample.qmd#reducers.ndfilters.kernels.sample) | Evaluate any function on a pixel grid and return it as kernel weights. |
+
+## Derivatives and morphology (reducers.ndfilters)
+
+Edge operators, and grey morphology: window minimum (erosion), window maximum (dilation), and their combinations.
+
+| | |
+| --- | --- |
+| [sobel](sobel.qmd#reducers.ndfilters.sobel) | Calculate an N-dimensional Sobel filter along a specified axis. |
+| [prewitt](prewitt.qmd#reducers.ndfilters.prewitt) | Calculate an N-dimensional Prewitt filter along a specified axis. |
+| [laplace](laplace.qmd#reducers.ndfilters.laplace) | Calculate an N-dimensional Laplace filter using second differences. |
+| [grey_dilation](grey_dilation.qmd#reducers.ndfilters.grey_dilation) | Dilate: take the maximum over the window reversed along every axis. |
+| [grey_opening](grey_opening.qmd#reducers.ndfilters.grey_opening) | Open: erode (`min_filter`), then dilate (`grey_dilation`). |
+| [grey_closing](grey_closing.qmd#reducers.ndfilters.grey_closing) | Close: dilate (`grey_dilation`), then erode (`min_filter`). |
+| [white_tophat](white_tophat.qmd#reducers.ndfilters.white_tophat) | Return the input minus its grey opening: bright features smaller than the window. |
+| [black_tophat](black_tophat.qmd#reducers.ndfilters.black_tophat) | Return the grey closing minus the input: dark features smaller than the window. |
+| [morphological_gradient](morphological_gradient.qmd#reducers.ndfilters.morphological_gradient) | Return dilation minus erosion (`grey_dilation` minus `min_filter`). |
+| [morphological_laplace](morphological_laplace.qmd#reducers.ndfilters.morphological_laplace) | Return dilation plus erosion minus twice the input. |
+
+## Masked-pixel repair (reducers.interpolate)
+
+Replace only masked pixels. Unmasked pixels keep their values.
+
+| | |
+| --- | --- |
+| [fixpix](fixpix.qmd#reducers.interpolate.fixpix) | Repair masked pixels by linear interpolation or a local median or mean. |
+
+## Background estimation (reducers.background)
+
+Background and noise (RMS) maps from a grid of image cells, with the rules of SExtractor, sep, or photutils.
+
+| | |
+| --- | --- |
+| [mesh_background](mesh_background.qmd#reducers.background.mesh_background) | Estimate smooth background and RMS maps from a grid of meshes. |
+| [MeshBackground](MeshBackground.qmd#reducers.background.MeshBackground) | Result of `mesh_background`. |

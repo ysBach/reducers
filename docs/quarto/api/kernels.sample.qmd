@@ -1,0 +1,72 @@
+# kernels.sample { #reducers.ndfilters.kernels.sample }
+
+```python
+ndfilters.kernels.sample(
+    function,
+    radius,
+    *,
+    ndim=None,
+    oversample=1,
+    normalize=True,
+)
+```
+
+Evaluate any function on a pixel grid and return it as kernel weights.
+
+Use this for profiles that have no function of their own in this module:
+Sersic, Airy, Voigt, King, exponential, window functions, or any Astropy
+functional model.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**function**]{.parameter-name} [:]{.parameter-annotation-sep} [callable]{.parameter-annotation}</code>
+
+:   `sample` calls ``function(*offsets)`` with one `float64` array per axis. Axis 0 comes first. Each array holds pixel offsets from the kernel center. The arrays broadcast to the kernel shape. The result must also broadcast to that shape and contain only finite values.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}</code>
+
+:   Half-width per axis. The kernel has ``2 * radius + 1`` pixels per axis. A scalar requires `ndim`.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Number of axes when `radius` is scalar.
+
+<code>[**oversample**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Oversampling factor: the number of subpixels per axis. Each pixel weight is the mean of ``oversample**ndim`` evaluations of `function`. On each axis, they are at offsets ``(j + 0.5) / oversample - 0.5`` from the pixel center, for ``j = 0, ..., oversample - 1``.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the weights by their sum. The sum must be positive when `normalize=True`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights.
+
+## Notes {.doc-section .doc-section-notes}
+
+Building the kernel calls `function` ``oversample**ndim`` times, once per
+subpixel offset. Filtering never calls it. `convolve` and the other
+filters that take a kernel always apply the full N-D array, however it
+was built, so these weights cost the same as any array of that shape.
+Only `gaussian_filter`, `nangaussian_filter`, `mean_filter`, and
+`nanmean_filter` have a faster separable method
+(``method='separable'``), and they build their own 1-D kernels.
+
+Astropy 2-D models expect `x` along axis 1 and `y` along axis 0. Pass a
+model to `sample` as ``sample(lambda y, x: model(x, y), radius=(10, 10))``.
+Set `normalize=False` for zero-sum kernels such as a Ricker wavelet.
+
+## Examples {.doc-section .doc-section-examples}
+
+```python
+>>> import numpy as np
+>>> from reducers.ndfilters import kernels
+>>> exponential = kernels.sample(
+...     lambda y, x: np.exp(-np.hypot(y, x) / 2.0), radius=6, ndim=2
+... )
+>>> exponential.shape
+(13, 13)
+```

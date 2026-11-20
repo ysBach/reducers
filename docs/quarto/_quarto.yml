@@ -5,6 +5,8 @@ api-links:
   aliases:
     rd: reducers
     rdl: reducers.lowlevel
+    ndf: reducers.ndfilters
+    np: numpy
 
 project:
   type: website
@@ -14,6 +16,20 @@ project:
 metadata-files:
   - api/_sidebar.yml
 
+# Other packages' Sphinx inventories. `quartodoc interlinks` downloads them to _inv/.
+interlinks:
+  sources:
+    python:
+      url: https://docs.python.org/3/
+    numpy:
+      url: https://numpy.org/doc/stable/
+    scipy:
+      url: https://docs.scipy.org/doc/scipy/
+    astropy:
+      url: https://docs.astropy.org/en/stable/
+    photutils:
+      url: https://photutils.readthedocs.io/en/stable/
+
 website:
   title: "reducers"
   site-url: https://ysbach.github.io/reducers/
@@ -21,6 +37,46 @@ website:
     left:
       - href: index.qmd
         text: Home
+      - text: Tutorials
+        menu:
+          - href: tutorials/index.qmd
+            text: "Overview"
+          - href: tutorials/quickstart.qmd
+            text: "Filter quickstart"
+          - href: tutorials/windows.qmd
+            text: "1. Windows, edges, and missing data"
+          - href: tutorials/statistics.qmd
+            text: "2. Rank and robust statistics"
+          - href: tutorials/linear.qmd
+            text: "3. Kernels and linear filters"
+          - href: tutorials/background.qmd
+            text: "4. Background, noise, and detection"
+          - href: tutorials/fixpix.qmd
+            text: "5. Repairing bad pixels"
+          - href: tutorials/sky-background.qmd
+            text: "6. Example: estimate sky background"
+      - text: Guides
+        menu:
+          - href: guides/index.qmd
+            text: "Overview"
+          - href: guides/semantics.qmd
+            text: "Filter fundamentals"
+          - href: guides/convolution.qmd
+            text: "Convolution and smoothing"
+          - href: guides/savgol.qmd
+            text: "Savitzky-Golay filters"
+          - href: guides/kernels.qmd
+            text: "Build kernels"
+          - href: guides/robust.qmd
+            text: "Robust statistics"
+          - href: guides/variable.qmd
+            text: "Variable window means"
+          - href: guides/morphology.qmd
+            text: "Edges and morphology"
+          - href: guides/fixpix.qmd
+            text: "Repair bad pixels"
+          - href: guides/background.qmd
+            text: "Background mesh settings"
       - text: Performance
         menu:
           - href: performance.qmd
@@ -35,6 +91,8 @@ website:
             text: "1-D Array Benchmarks"
           - href: performance/axis-benchmarks.qmd
             text: "2-D Stack Axis Benchmarks"
+          - href: performance/filters.qmd
+            text: "Filter Benchmarks"
       - href: api/index.qmd
         text: API reference
       - href: rust-api.qmd
@@ -116,6 +174,106 @@ quartodoc:
             - name: SigClip
               # The constructor parameters document these fields.
               include_attributes: false
+    - title: Neighborhood statistics (reducers.ndfilters)
+      desc: Statistics over a rectangular window (size) or any window shape (footprint). The output keeps the input shape and float dtype.
+      package: reducers.ndfilters
+      contents:
+        - median_filter
+        - nanmedian_filter
+        - mean_filter
+        - nanmean_filter
+        - min_filter
+        - nanmin_filter
+        - max_filter
+        - nanmax_filter
+        - var_filter
+        - nanvar_filter
+        - std_filter
+        - nanstd_filter
+        - rank_filter
+    - title: Robust neighborhood statistics (reducers.ndfilters)
+      desc: "Statistics that resist outliers: percentiles, median absolute deviation (MAD), sigma clipping (repeated rejection of samples far from the center), mode estimates, and biweight estimates."
+      package: reducers.ndfilters
+      contents:
+        - percentile_filter
+        - nanpercentile_filter
+        - mad_filter
+        - nanmad_filter
+        - sigma_clipped_filter
+        - mode_filter
+        - nanmode_filter
+        - biweight_location_filter
+        - nanbiweight_location_filter
+        - biweight_scale_filter
+        - nanbiweight_scale_filter
+    - title: Per-pixel windows (reducers.ndfilters)
+      desc: Means whose rectangular window size changes from pixel to pixel.
+      package: reducers.ndfilters
+      contents:
+        - variable_mean_filter
+        - nanvariable_mean_filter
+    - title: Convolution and correlation (reducers.ndfilters)
+      desc: Weighted sums over each window, or weighted means that omit NaNs. The section also covers variance propagation and signal-to-noise (S/N) maps of a template fit.
+      package: reducers.ndfilters
+      contents:
+        - convolve
+        - correlate
+        - nanconvolve
+        - nancorrelate
+        - convolve_variance
+        - nanconvolve_variance
+        - matched_filter
+        - MatchedFilterResult
+    - title: Gaussian filters (reducers.ndfilters)
+      desc: Gaussian smoothing and derivatives, with an optional kernel radius in pixels.
+      package: reducers.ndfilters
+      contents:
+        - gaussian_filter
+        - nangaussian_filter
+        - gaussian_laplace
+        - gaussian_gradient_magnitude
+    - title: Savitzky-Golay filters (reducers.ndfilters)
+      desc: Least-squares polynomial fits in each window, and their derivatives. nansavgol_filter omits NaNs.
+      package: reducers.ndfilters
+      contents:
+        - savgol_filter
+        - nansavgol_filter
+    - title: Kernels (reducers.ndfilters)
+      desc: N-D weight arrays for convolution, and window shapes (footprints) for window filters.
+      package: reducers.ndfilters
+      contents:
+        - kernels.box
+        - kernels.tophat
+        - kernels.ring
+        - kernels.gaussian
+        - kernels.moffat
+        - kernels.student_t
+        - kernels.sample
+    - title: Derivatives and morphology (reducers.ndfilters)
+      desc: "Edge operators, and grey morphology: window minimum (erosion), window maximum (dilation), and their combinations."
+      package: reducers.ndfilters
+      contents:
+        - sobel
+        - prewitt
+        - laplace
+        - grey_dilation
+        - grey_opening
+        - grey_closing
+        - white_tophat
+        - black_tophat
+        - morphological_gradient
+        - morphological_laplace
+    - title: Masked-pixel repair (reducers.interpolate)
+      desc: Replace only masked pixels. Unmasked pixels keep their values.
+      package: reducers.interpolate
+      contents:
+        - fixpix
+    - title: Background estimation (reducers.background)
+      desc: Background and noise (RMS) maps from a grid of image cells, with the rules of SExtractor, sep, or photutils.
+      package: reducers.background
+      contents:
+        - mesh_background
+        - MeshBackground
   renderer:
     style: _renderer.py
     display_name: short

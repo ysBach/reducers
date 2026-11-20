@@ -11,6 +11,7 @@ Local measurements of the Python API using the scripts in `benchmarks/`.
 | [1-D arrays](performance/array-1d-benchmarks.qmd) | 11 reducers and their NaN-aware forms, lengths 30–10 million, float32/float64. |
 | [Axis reductions](performance/axis-benchmarks.qmd) | Five layouts, including shallow stacks and contiguous last-axis reductions. |
 | [Sigma clipping](performance/sigma-clipping.qmd) | Mask, diagnostic, and fused outputs for vectors and axis-0 stacks. |
+| [Filters](performance/filters.qmd) | Median, mean, and variance filters against SciPy, and mesh background against sep and photutils. |
 
 Performance depends on operation, dtype, layout, and thread settings. NumPy
 and Bottleneck can win individual cases; the tables retain those results.

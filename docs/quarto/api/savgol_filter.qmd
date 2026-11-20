@@ -1,0 +1,90 @@
+# savgol_filter { #reducers.ndfilters.savgol_filter }
+
+```python
+ndfilters.savgol_filter(
+    array,
+    window_length,
+    polyorder,
+    deriv=0,
+    delta=1.0,
+    *,
+    axes=None,
+    basis='total',
+    weights=None,
+    mode='interp',
+    cval=0.0,
+)
+```
+
+Fit a local polynomial in each window; NaNs propagate.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**window_length**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}</code>
+
+:   Odd positive window length per selected axis (an axis listed in `axes`; by default every axis). A scalar broadcasts. A length of one leaves that axis unfiltered.
+
+<code>[**polyorder**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}</code>
+
+:   Polynomial degree. With ``basis='total'``, one integer: the largest total degree. With ``basis='per_axis'``, the largest degree per selected axis (a scalar broadcasts). Each degree must be less than the window length on its axis.
+
+<code>[**deriv**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Derivative order per selected axis. A scalar broadcasts, so ``deriv=1`` on two axes is the mixed derivative. Default is `0` (the fitted value). The monomial (a product of axis powers, such as ``y * x**2``) whose exponents equal `deriv` must be in the basis.
+
+<code>[**delta**]{.parameter-name} [:]{.parameter-annotation-sep} [float or tuple of float]{.parameter-annotation}[, default =]{.parameter-default-sep} [1.0]{.parameter-default}</code>
+
+:   Finite positive sample spacing per selected axis. A derivative of order ``k`` is divided by ``delta**k``. Default is `1.0`.
+
+<code>[**axes**]{.parameter-name} [:]{.parameter-annotation-sep} [tuple of int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Unique axes to filter. Default selects every axis. Tuple parameters and `weights` axes follow the order of `axes`.
+
+<code>[**basis**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'total\', \'per_axis\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'total\']{.parameter-default}</code>
+
+:   Polynomial space. `'total'` (default) uses monomials whose exponents sum to at most `polyorder`. `'per_axis'` limits each exponent separately.
+
+<code>[**weights**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Finite nonnegative least-squares weights with shape `window_length` over the selected axes. A zero weight removes that window element. Default is uniform weights.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'interp\']{.parameter-default}</code>
+
+:   Edge treatment per selected axis. `'interp'` (default) keeps the window inside the array and evaluates the fit at the output position; the window length must not exceed the axis length. The modes `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, and `'wrap'` pad the array as in `median_filter` and fit the centered window.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype.
+
+## See Also {.doc-section .doc-section-see-also}
+
+nansavgol_filter : Fit only the non-NaN samples of each window.
+
+## Notes {.doc-section .doc-section-notes}
+
+On data without NaNs the filter is a fixed linear filter. In one
+dimension, with ``deriv <= polyorder``, it matches
+`scipy.signal.savgol_filter` with the same arguments, up to rounding.
+SciPy filters along ``axis=-1`` only, while the default here filters
+every axis. SciPy also rejects `'reflect'`, accepts even windows, and
+returns zeros for ``deriv > polyorder``, where this function raises
+`ValueError`.
+
+A NaN sample under any window element with positive weight gives NaN. A
+sample under a zero weight is skipped, even when it is NaN or infinite.
+An infinite sample gives an infinity with the sign of sample times
+coefficient, and infinities of both signs give NaN. An infinite sample
+under a coefficient that is exactly zero gives NaN. Rounding can leave a
+coefficient that is zero in exact arithmetic slightly nonzero (6.9e-18 at
+the center for ``window_length=5, polyorder=2, deriv=1``), and then the
+infinite sample gives an infinity.

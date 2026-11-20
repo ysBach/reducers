@@ -1,0 +1,105 @@
+# sigma_clipped_filter { #reducers.ndfilters.sigma_clipped_filter }
+
+```python
+ndfilters.sigma_clipped_filter(
+    array,
+    size=None,
+    *,
+    footprint=None,
+    origin=0,
+    sigma=3.0,
+    sigma_lower=None,
+    sigma_upper=None,
+    maxiters=5,
+    center='median',
+    spread='std',
+    statistic='mean',
+    mode_estimator='sex',
+    pearson=None,
+    mode='reflect',
+    cval=0.0,
+    min_count=1,
+)
+```
+
+Reject local outliers iteratively, then summarize the retained samples.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`. NaNs and infinities are always omitted before clipping.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. A scalar broadcasts to every axis. A tuple has one entry per axis. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window with as many dimensions as `array`. Nonzero entries select samples. Pass `size` or `footprint`, not both.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis, as in `median_filter`. Default is `0`.
+
+<code>[**sigma**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [3.0]{.parameter-default}</code>
+
+:   Nonnegative finite clipping multiplier, in units of the spread. It applies to each side whose `sigma_lower` or `sigma_upper` is `None`. Default is `3.0`.
+
+<code>[**sigma_lower**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Nonnegative finite lower and upper multipliers. `None` uses `sigma`. A zero multiplier places that bound at the center.
+
+<code>[**sigma_upper**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Nonnegative finite lower and upper multipliers. `None` uses `sigma`. A zero multiplier places that bound at the center.
+
+<code>[**maxiters**]{.parameter-name} [:]{.parameter-annotation-sep} [int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [5]{.parameter-default}</code>
+
+:   Maximum rejection passes. Default is `5`. `0` skips clipping and returns a statistic over the finite samples. `None` continues until no more samples are rejected.
+
+<code>[**center**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'median\', \'mean\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'median\']{.parameter-default}</code>
+
+:   Center recalculated from retained values before each rejection pass. Default is `'median'`.
+
+<code>[**spread**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'std\', \'mad\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'std\']{.parameter-default}</code>
+
+:   Spread used for clipping. `'std'` is the population standard deviation. `'mad'` is the median absolute deviation from the median (MAD) divided by the standard normal distribution's 75th percentile, approximately `0.67449`, so that it estimates a Gaussian standard deviation. Default is `'std'`.
+
+<code>[**statistic**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'mean\', \'median\', \'mode\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'mean\']{.parameter-default}</code>
+
+:   Statistic returned after clipping. Default is `'mean'`. `'mode'` with `mode_estimator='sex'` and `maxiters=None` gives a SExtractor-like local background. It clips at median ± 3 std until a pass rejects no samples, then takes the mode.
+
+<code>[**mode_estimator**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'sex\', \'mmm\', \'iraf\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'sex\']{.parameter-default}</code>
+
+:   Mode formula used when `statistic='mode'`. See `mode_filter`. Default is `'sex'`.
+
+<code>[**pearson**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``, an estimate of the mode from the median and the mean. It must be at least `1` (SExtractor's `BACK_PEARSON`). `None` uses `2.5` for `'sex'` and `3` for `'mmm'` and `'iraf'`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. A nonfinite `cval` is omitted. Default is `0.0`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Required retained samples after clipping. Default is `1`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype. A window with fewer than `min_count` retained samples gives the canonical quiet NaN (one fixed NaN bit pattern per dtype), with no warning.
+
+## Notes {.doc-section .doc-section-notes}
+
+Retain values from ``center - sigma_lower * spread`` through
+``center + sigma_upper * spread``, including both endpoints. A rejected
+value stays rejected in later passes. Stop when a pass rejects no values or
+after `maxiters` passes. With zero spread, only values equal to the center
+are retained. Padded samples count toward `min_count` like other samples.

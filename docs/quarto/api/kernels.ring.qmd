@@ -1,0 +1,42 @@
+# kernels.ring { #reducers.ndfilters.kernels.ring }
+
+```python
+ndfilters.kernels.ring(
+    radius_in,
+    radius_out,
+    ndim,
+    *,
+    oversample=1,
+    normalize=True,
+)
+```
+
+Return the sampled fraction of each pixel inside an N-dimensional shell.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**radius_in**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}</code>
+
+:   Inner and outer shell radii in pixels, with both boundaries included. ``astropy.convolution.Ring2DKernel(radius_in, width)`` uses ``radius_out = radius_in + width``.
+
+<code>[**radius_out**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}</code>
+
+:   Inner and outer shell radii in pixels, with both boundaries included. ``astropy.convolution.Ring2DKernel(radius_in, width)`` uses ``radius_out = radius_in + width``.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}</code>
+
+:   Number of array axes.
+
+<code>[**oversample**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Oversampling factor: the number of subpixels per axis. The function splits each pixel into ``oversample**ndim`` equal subpixels. The pixel weight is the fraction of their centers inside the shell.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the sampled fractions by their sum.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights. The function crops the kernel symmetrically to the smallest odd length per axis that holds every nonzero weight.

@@ -1,0 +1,34 @@
+# kernels.tophat { #reducers.ndfilters.kernels.tophat }
+
+```python
+ndfilters.kernels.tophat(radius, ndim, *, oversample=1, normalize=True)
+```
+
+Return the sampled fraction of each pixel inside an N-dimensional ball.
+
+This is Astropy's top-hat (disk) kernel. For morphological top-hat
+filtering, see `white_tophat` and `black_tophat`.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}</code>
+
+:   Ball radius in pixels. A subpixel center on the ball boundary counts as inside.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}</code>
+
+:   Number of array axes.
+
+<code>[**oversample**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Oversampling factor: the number of subpixels per axis. The function splits each pixel into ``oversample**ndim`` equal subpixels. The pixel weight is the fraction of their centers inside the ball.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the pixel fractions by their sum.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights. The function crops the kernel symmetrically to the smallest odd length per axis that holds every nonzero weight.

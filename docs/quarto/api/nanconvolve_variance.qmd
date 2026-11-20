@@ -1,0 +1,85 @@
+# nanconvolve_variance { #reducers.ndfilters.nanconvolve_variance }
+
+```python
+ndfilters.nanconvolve_variance(
+    array,
+    noise,
+    weights,
+    *,
+    mode='reflect',
+    cval=0.0,
+    origin=0,
+    correlate=False,
+    ignore_inf=False,
+    min_count=1,
+    noise_type='variance',
+)
+```
+
+Smooth with a nonnegative kernel, omit NaNs, and propagate variance.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**noise**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Per-pixel variance, or inverse variance when `noise_type` is ``"inverse_variance"``, with the shape of `array`. Cast to the dtype of `array`.
+
+<code>[**weights**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Finite nonnegative coefficients with as many dimensions as `array` and at least one positive entry, as in `nanconvolve`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per input axis, as in `median_filter`. Default is ``"reflect"``.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. These padded samples have zero variance. Use ``cval=np.nan`` with ``mode="constant"`` to omit them. Default is ``0.0``.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Shift of the kernel center per axis, as in `convolve`. Default is ``0``.
+
+<code>[**correlate**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Use the orientation of `nancorrelate`. Default is `False`.
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Also omit samples with infinite data. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Minimum number of retained samples with positive weight, between ``1`` and the number of positive weights. Where fewer remain, both outputs are NaN. Padded samples count toward `min_count` like other samples. Default is ``1``.
+
+<code>[**noise_type**]{.parameter-name} [:]{.parameter-annotation-sep} [{\"variance\", \"inverse_variance\"}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'variance\']{.parameter-default}</code>
+
+:   Meaning of `noise`. Default is ``"variance"``.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[**output**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Weighted mean of the retained samples.
+
+<code>[**variance**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Variance of `output`. NaN wherever `output` is NaN.
+
+## Notes {.doc-section .doc-section-notes}
+
+Window element ``j`` (one kernel weight) has weight ``w[j]`` and reads the
+sample ``x[j]``. Pixel ``p`` has variance ``v[p]``. Over the retained
+samples, ``y = sum_j w[j] x[j] / W`` with ``W = sum_j w[j]``, and
+``var(y) = sum_p u[p]**2 v[p] / W**2``. Here ``u[p]`` is the sum of the
+weights of all window elements that read pixel ``p``.
+
+A sample is retained when its data are not NaN (and not infinite with
+`ignore_inf`) and its variance is finite and nonnegative. Thus NaN or
+negative noise, and infinite variance (inverse variance ``0``), omit the
+sample from both outputs. Where the noise omits nothing, `output` equals
+`nanconvolve` (or `nancorrelate`) bitwise.

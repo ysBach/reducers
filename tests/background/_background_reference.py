@@ -1,8 +1,8 @@
 """Direct NumPy statement of the ``mesh_background`` pipeline.
 
-Each stage follows the definitions in ``docs/background.md`` with plain loops
-and full sorts, so it is slow but easy to audit. Keyword names and defaults are
-those of ``reducers.background.mesh_background``.
+Each stage follows the definitions in ``docs/quarto/guides/background.qmd``
+with plain loops and full sorts, so it is slow but easy to audit. Keyword names
+and defaults are those of ``reducers.background.mesh_background``.
 """
 
 from __future__ import annotations

@@ -105,6 +105,22 @@ rd.sigclip_mask_1d(values, sigma=2)  # [False, False, False, False, True]
 rd.sigclip_combine_1d(values, combine="mean", sigma=2)  # 2.5
 ```
 
+## Filters, interpolation, and background
+
+Three submodules, formerly the `ndfiltrs` package, work on images and other
+N-D arrays:
+
+```python
+import reducers.ndfilters as ndf                 # window statistics and linear filters
+from reducers.interpolate import fixpix          # fill masked pixels
+from reducers.background import mesh_background  # background and RMS maps
+
+smooth = ndf.nanmedian_filter(image, size=5)
+```
+
+See the [tutorials](https://ysbach.github.io/reducers/tutorials/) and
+[guides](https://ysbach.github.io/reducers/guides/).
+
 ## Maximum-performance Python calls
 
 For fixed production hot loops, import the low-level Python API as `rdl`:

@@ -1,0 +1,172 @@
+# mesh_background { #reducers.background.mesh_background }
+
+```python
+background.mesh_background(
+    data,
+    box_size,
+    *,
+    mask=None,
+    filter_size=3,
+    estimator='sextractor',
+    sigma=3.0,
+    sigma_lower=None,
+    sigma_upper=None,
+    maxiters=10,
+    center='median',
+    spread='std',
+    statistic='mode',
+    mode_estimator='sex',
+    pearson=None,
+    rms='std',
+    min_valid_fraction=0.5,
+    valid_count='finite',
+    valid_base='mesh',
+    fill='nearest',
+    idw_neighbors=10,
+    idw_power=1.0,
+    filter_edge='shrink',
+    filter_threshold=None,
+    threshold_kind='deviation',
+    interpolation='spline',
+)
+```
+
+Estimate smooth background and RMS maps from a grid of meshes.
+
+The array is divided into meshes: blocks of `box_size` samples, with a
+smaller last mesh along an axis that `box_size` does not divide. Each mesh
+gets a robust background and RMS (root mean square: the noise standard
+deviation) from its finite, unmasked samples. A mesh with too few
+samples, or with a non-finite background or RMS, is invalid. Values from
+valid meshes replace the invalid ones. The mesh grid is median filtered and a cubic
+spline maps it back to full resolution. The defaults follow SExtractor.
+The "Background, noise, and detection" tutorial gives the photutils
+settings and lists the differences from SExtractor, sep, and photutils.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**data**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`. NaNs and infinities are never used.
+
+<code>[**box_size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}</code>
+
+:   Mesh size, scalar or one entry per axis (SExtractor ``BACK_SIZE``, sep ``bh, bw``, photutils ``box_size``). The last mesh along an axis is partial when the size does not divide the axis length.
+
+<code>[**mask**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Array with the shape of `data`. Nonzero entries exclude the sample. For sep's ``maskthresh`` use ``mask > maskthresh``.
+
+<code>[**filter_size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [3]{.parameter-default}</code>
+
+:   Odd median-filter size in meshes, scalar or one per axis. Default is `3`. `1` on every axis disables the filter.
+
+<code>[**estimator**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'sextractor\', \'sigma_clip\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'sextractor\']{.parameter-default}</code>
+
+:   Mesh statistics. `'sextractor'` (default) runs SExtractor's clipping on the exact sample values (SExtractor itself bins them in a histogram). It keeps the samples within the mean ± 2 standard deviations (std) of all samples, then all samples within ± 5 std of that subset (its mean and std), then clips at the median ± 3 std until a pass rejects none, at most 100 passes. Bounds are included. It returns the SExtractor mode estimate (see `mode_filter`) and the std of the retained samples, which are the samples that remain after clipping. `'sigma_clip'` clips as `sigma_clipped_filter` does, with up to `maxiters` passes, and returns `statistic` and `rms`.
+
+<code>[**sigma**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [3.0]{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: nonnegative clipping multiplier for both sides. Default is `3.0`.
+
+<code>[**sigma_lower**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: nonnegative multipliers for the lower and upper bound. `None` (default) uses `sigma`.
+
+<code>[**sigma_upper**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: nonnegative multipliers for the lower and upper bound. `None` (default) uses `sigma`.
+
+<code>[**maxiters**]{.parameter-name} [:]{.parameter-annotation-sep} [int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [10]{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: maximum clipping passes. Default is `10`. `None` clips until no sample is rejected.
+
+<code>[**center**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'median\', \'mean\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'median\']{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: clipping center. Default is `'median'`.
+
+<code>[**spread**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'std\', \'mad\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'std\']{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: clipping spread, population standard deviation or the median absolute deviation (MAD) scaled to estimate a Gaussian standard deviation. Default is `'std'`.
+
+<code>[**statistic**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'mode\', \'mean\', \'median\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'mode\']{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: background statistic of the retained samples. Default is `'mode'`.
+
+<code>[**mode_estimator**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'sex\', \'mmm\', \'iraf\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'sex\']{.parameter-default}</code>
+
+:   `'sigma_clip'` with ``statistic='mode'`` only, ignored with `'sextractor'` (which always uses `'sex'`): mode rule, as in `mode_filter`. Default is `'sex'`.
+
+<code>[**pearson**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``, used by the mode rule and by `'sextractor'`. It must be at least `1`. `None` selects `2.5` for `'sextractor'` and `'sex'`, and `3` for `'mmm'` and `'iraf'`.
+
+<code>[**rms**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'std\', \'mad\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'std\']{.parameter-default}</code>
+
+:   `'sigma_clip'` only, ignored with `'sextractor'`: RMS statistic of the retained samples. Default is `'std'`.
+
+<code>[**min_valid_fraction**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.5]{.parameter-default}</code>
+
+:   A mesh is valid when its count (see `valid_count`) is positive and at least this fraction of the pixel count that `valid_base` selects, and when its estimated background and RMS are finite. Default is `0.5` (SExtractor). photutils uses ``1 - exclude_percentile / 100``.
+
+<code>[**valid_count**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'finite\', \'retained\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'finite\']{.parameter-default}</code>
+
+:   Count finite unmasked samples (default, SExtractor) or the samples retained after clipping (photutils).
+
+<code>[**valid_base**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'mesh\', \'box\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'mesh\']{.parameter-default}</code>
+
+:   Pixel count that `min_valid_fraction` multiplies. `'mesh'` (default, SExtractor) uses the mesh's own pixel count, which is smaller for a partial last mesh. `'box'` (photutils) uses ``prod(box_size)``, so a partial last mesh is valid only if its count reaches the fraction of a full mesh.
+
+<code>[**fill**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'nearest\', \'idw\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'nearest\']{.parameter-default}</code>
+
+:   Replacement for invalid meshes. `'nearest'` (default) averages all valid meshes at the smallest distance. `'idw'` (inverse-distance weighting) weights the `idw_neighbors` nearest valid meshes by ``1 / distance**idw_power``, including every mesh at the same distance as the last one.
+
+<code>[**idw_neighbors**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [10]{.parameter-default}</code>
+
+:   `'idw'` only: number of neighbors. Default is `10` (photutils).
+
+<code>[**idw_power**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [1.0]{.parameter-default}</code>
+
+:   `'idw'` only: nonnegative distance exponent. Default is `1.0`.
+
+<code>[**filter_edge**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'shrink\', \'truncate\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'shrink\']{.parameter-default}</code>
+
+:   Filter window at grid edges. `'shrink'` (default, SExtractor) keeps the window centered by reducing its half width. `'truncate'` (photutils) drops positions outside the grid.
+
+<code>[**filter_threshold**]{.parameter-name} [:]{.parameter-annotation-sep} [float or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   `None` (default) replaces every mesh value with the median of its filter window (`filter_size` meshes, edges as `filter_edge` says). Otherwise only the meshes that pass the `threshold_kind` test are replaced, and the other meshes keep their own value.
+
+<code>[**threshold_kind**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'deviation\', \'above\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'deviation\']{.parameter-default}</code>
+
+:   Test for `filter_threshold`, where ``value`` is the mesh's own value and ``median`` is the median of its filter window. `'deviation'` (default, SExtractor ``BACK_FILTTHRESH`` and sep ``fthresh``) replaces a mesh when ``\|median - value\| >= filter_threshold``. `'above'` (photutils) replaces it when ``value > filter_threshold``. The RMS grid is replaced by its own window medians at the same meshes.
+
+<code>[**interpolation**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'spline\', \'sextractor\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'spline\']{.parameter-default}</code>
+
+:   `'spline'` (default) is a natural cubic spline along each axis with nodes at mesh centers. `'sextractor'` (2-D only) targets the interpolation behavior of sep 1.4.1.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [MeshBackground]{.parameter-annotation}</code>
+
+:   Named tuple of full-resolution maps, mesh grids, and global medians. When no mesh is valid, `background`, `rms`, `mesh_background`, `mesh_rms`, `global_background`, and `global_rms` are NaN, and `mesh_valid` is all `False`. The count grids still hold the counts.
+
+## Notes {.doc-section .doc-section-notes}
+
+Statistics are computed in `float64`. Maps are cast once to the input
+dtype. Results do not depend on the number of threads.
+
+## Examples {.doc-section .doc-section-examples}
+
+```python
+>>> import numpy as np
+>>> from reducers.background import mesh_background
+>>> rng = np.random.default_rng(0)
+>>> image = 100 + rng.normal(0, 5, (256, 256))
+>>> image[100:110, 100:110] += 1000
+>>> result = mesh_background(image, box_size=64)
+>>> result.mesh_background.shape
+(4, 4)
+>>> bool(abs(result.global_background - 100) < 1)
+True
+```

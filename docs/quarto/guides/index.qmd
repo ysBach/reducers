@@ -1,0 +1,18 @@
+---
+title: "Guides"
+---
+
+Choose a guide by task. For a first example, start with the
+[filter quickstart](../tutorials/quickstart.qmd).
+
+| Guide | What do you need to do? |
+| --- | --- |
+| [01. Filter fundamentals](semantics.qmd) | Choose a window, handle NaNs, or check boundary rules. |
+| [02. Convolution and smoothing](convolution.qmd) | Smooth an image, propagate variance, or apply a matched filter. |
+| [03. Savitzky-Golay filters](savgol.qmd) | Fit a local polynomial or estimate a derivative. |
+| [04. Build kernels](kernels.qmd) | Make Gaussian, Moffat, ring, or custom weights. |
+| [05. Robust statistics](robust.qmd) | Estimate percentiles, MAD, or sigma-clipped statistics. |
+| [06. Variable window means](variable.qmd) | Change the window size at each pixel. |
+| [07. Edges and morphology](morphology.qmd) | Detect edges or apply grey morphology. |
+| [08. Repair bad pixels](fixpix.qmd) | Interpolate over known bad pixels. |
+| [09. Background mesh settings](background.qmd) | [Choose mesh settings](background.qmd#reference-settings) or inspect interpolation differences. |

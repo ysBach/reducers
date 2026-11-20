@@ -16,4 +16,12 @@ for the implementation techniques used by the Python adapter.
 (CCD noise model, linear thresholds, min/max ranks, and percentile clipping)
 with the same workspace pattern, for image-stack and moving-window callers.
 
+`reducers::ndfilters` provides the Rust core of the N-D filters: window
+statistics (`WindowFilter`), robust statistics (`RobustFilter`), linear filters
+(`Convolution`, `separable_smooth`), Savitzky-Golay fits (`SavitzkyGolay`),
+per-pixel window means (`variable_mean`), noise propagation (`MatchedFilter`),
+mesh background maps (`MeshBackground`), and mask-directed repair
+(`fixpix_linear`, `fixpix_median`, `fixpix_mean`). Arrays are flat `f32` or
+`f64` slices in C order with an explicit shape.
+
 For local tests, `make docs-build` to build local docs and try `rustdoc/reducers/index.html` (or Rust-only case, `make docs-rust` and check `target/doc/reducers/index.html`).

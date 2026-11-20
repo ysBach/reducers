@@ -68,7 +68,7 @@ def check(image: NDArray, box: int) -> dict[str, float]:
     Raises
     ------
     AssertionError
-        A difference exceeds its tolerance (see ``docs/background.md``).
+        A difference exceeds its tolerance (see ``docs/quarto/guides/background.qmd``).
     """
     reference = sep.Background(image, bw=box, bh=box, fw=3, fh=3)
     ours = mesh_background(image, box, interpolation="sextractor")

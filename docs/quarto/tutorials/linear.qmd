@@ -1,0 +1,245 @@
+---
+title: "Kernels and linear filters"
+---
+
+A linear filter replaces each sample by a weighted sum of the samples in a window around
+it. The array of weights is the kernel.
+
+![The test image smoothed by convolve with a box kernel and with a Gaussian kernel, and one row of each result.](../images/linear/overview.png)
+
+`convolve` computes this weighted sum. The figure applies it to a crop of the test
+image, with two kernels drawn enlarged in the insets (brightness = weight). Both kernels
+sum to 1, so each output is a weighted mean of its window. `ndf.kernels.box` with
+`size=7` gives the same weight to all 49 pixels of a 7 x 7 window. So each cosmic ray (a
+spike from a particle hit, arrows) spreads into a box: the 1-pixel hit becomes a 7 x 7
+square, and the 4-pixel streak becomes a rectangle 10 pixels wide and 7 tall.
+`ndf.kernels.gaussian` lowers the weight with distance (standard deviation `sigma=2`
+pixels), so the 1-pixel hit becomes a round blur. The right panel plots image row 106
+(dashed line) through the upper star. Its peak stays higher with the Gaussian kernel,
+because that kernel puts more weight near the center, where the star is bright.
+
+Window geometry, boundary modes, and the NaN policy follow
+[Windows, edges, and missing data](windows.qmd). Code snippets assume
+`import numpy as np` and `import reducers.ndfilters as ndf`.
+
+## Convolve and correlate
+
+![correlate and convolve of zeros with a single 1, drawn as rows of cells: the correlate output reverses the kernel 1, 2, 3, the convolve output keeps it, and a symmetric kernel gives the same output for both.](../images/linear/orientation.png)
+
+The figure feeds zeros with a single 1 at index 3 to both functions. Each output is then
+the one weight that meets the 1. `correlate` places the kernel as given, centered on the
+output sample, and sums weight × input sample. For output 2 (black frame), the 1 meets
+the right-hand weight 3, so output 2 is 3. For outputs 3 and 4, the window moves right
+but the 1 stays, so the 1 meets weights 2 and 1. The output reads the kernel backwards
+(on an image, rotated by 180 degrees). `convolve` flips the kernel first, so the two
+reversals cancel and the output reproduces the kernel. A kernel that is symmetric about
+its center, such as an odd-length box or Gaussian, gives the same result with both
+(bottom row and snippet). The difference matters for asymmetric kernels, such as
+derivatives, and for a nonzero `origin`. `origin` shifts the kernel center index by
+that many samples. A positive `origin` moves the correlate window left and the convolve
+window right, so their outputs move right and left (snippet).
+
+For input $x$, kernel length $m$ (per axis), `origin` $o$, kernel center index
+$c = \lfloor m/2 \rfloor + o$ (see
+[window shape](windows.qmd#window-shape-and-origin)), and weight $w_k$ at kernel index
+$k$, output $i$ is
+
+$$\mathrm{correlate}_i = \sum_{k=0}^{m-1} w_k x_{i+k-c}, \qquad \mathrm{convolve}_i = \sum_{k=0}^{m-1} w_k x_{i+c-k}.$$
+
+```python
+x = np.eye(7)[3]  # zeros with a single 1 at index 3
+w = np.array([1.0, 2.0, 3.0])
+ndf.correlate(x, weights=w)  # [0. 0. 3. 2. 1. 0. 0.]
+ndf.convolve(x, weights=w)  # [0. 0. 1. 2. 3. 0. 0.]
+ndf.correlate(x, weights=w, origin=1)  # [0. 0. 0. 3. 2. 1. 0.]
+ndf.convolve(x, weights=w, origin=1)  # [0. 1. 2. 3. 0. 0. 0.]
+ndf.convolve(x, weights=np.array([1.0, 2.0, 3.0, 4.0]))  # [0. 1. 2. 3. 4. 0. 0.], c = 2
+g = ndf.kernels.gaussian(sigma=2.0, ndim=1)  # symmetric, radius 4 * sigma: 17 weights
+y = np.random.default_rng(0).normal(size=100)
+np.array_equal(ndf.convolve(y, weights=g), ndf.correlate(y, weights=g))  # True
+```
+
+## Kernel factories
+
+![Images of the ndf.kernels kernels with their arguments, and the weight of each pixel of the round kernels against its distance from the kernel center.](../images/linear/kernels.png)
+
+Top row: the kernels that the `ndf.kernels` factories (functions that build kernel
+arrays) return with `normalize=False`, so the weights are not divided by their sum. By
+default (`normalize=True`), the factories divide them. The titles give the arguments,
+with lengths in pixels. The last kernel passes `rotation`, the matrix `R` of the snippet
+below with theta = 30 degrees: its long axis turns 30 degrees counterclockwise from the
+x axis (y up). `sigma` is the Gaussian standard deviation. For distance $d$ from the
+kernel center, `ndf.kernels.moffat` is
+$(1 + d^2/\alpha^2)^{-\beta}$ and `ndf.kernels.student_t` in 2-D is
+$(1 + d^2/(\mathrm{df} \cdot s^2))^{-(\mathrm{df}+2)/2}$, with $\alpha$ = `alpha`,
+$\beta$ = `beta`, $s$ = `scale`, and `df` the degrees of freedom. Far from the center,
+both fall as a power of $d$, much slower than the Gaussian (bottom right). So the two
+kernels need an explicit `radius` to end them. Bottom: the weight of each pixel of the
+five round kernels (all but `box` and the rotated Gaussian) against $d$.
+`ndf.kernels.tophat` (a disk) and `ndf.kernels.ring` (an annulus) weight a pixel by the
+fraction of its `oversample` x `oversample` subpixel centers inside the shape (here
+`oversample=5`). So pixels on the edge get weights between 0 and 1.
+
+```python
+# Astropy Gaussian2DKernel(x_stddev=1.3, y_stddev=0.7, theta=0.37), theta in radians
+# Column p of R is the direction of the axis of sigma[p], as (y, x) components.
+theta = 0.37
+R = np.array([[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]])
+# radius per array axis = ceil(4 x standard deviation along it) = (4, 5) for (y, x)
+ndf.kernels.gaussian(sigma=(0.7, 1.3), rotation=R).shape  # (9, 11)
+exponential = ndf.kernels.sample(
+    lambda y, x: np.exp(-np.hypot(y, x) / 2.0), radius=6, ndim=2
+)
+exponential.shape  # (13, 13): any function of the pixel offsets
+```
+
+## Missing samples
+
+![convolve and nanconvolve across the NaN bad column, and the weight on retained pixels along one row.](../images/linear/missing_image.png)
+
+The figure smooths the crop around the bad column (a column of NaN pixels) with the
+kernel `ndf.kernels.gaussian(sigma=1.5, ndim=2)` (radius 4 x `sigma` = 6, so 13 x 13
+pixels). `convolve` returns NaN wherever a nonzero weight meets a NaN. So the 1-pixel
+bad column becomes a 13-column NaN band, and the isolated NaN pixel (arrow) adds a
+13 x 13 NaN block at the top. `nanconvolve` omits the NaN samples and divides by the
+weight on the retained samples (the samples left),
+
+$$y_i = \frac{1}{W_i} \sum_{k \in R_i} w_k x_{(k)}, \qquad W_i = \sum_{k \in R_i} w_k,$$
+
+where $y_i$ is output $i$, $x_{(k)}$ is the input sample under weight $w_k$, and $R_i$
+holds the $k$ with $w_k > 0$ and a retained $x_{(k)}$. Zero weights are skipped, and a
+negative weight raises `ValueError`. The right panel plots $W$
+along row 30 (dashed line). It is 1 away from the column and drops to 0.73 on it,
+because the center column of weights (0.27 of the total) falls on NaN.
+
+```python
+x = np.array([1.0, np.nan, 5.0])
+w = np.array([1.0, 2.0, 1.0])
+ndf.convolve(x, weights=w)  # [nan nan nan]
+ndf.nanconvolve(x, weights=w)  # [1. 3. 5.]  center: (1 + 5) / (1 + 1)
+# every window has only 2 retained samples, fewer than min_count=3
+ndf.nanconvolve(x, weights=w, min_count=3)  # [nan nan nan]
+# the NaN meets weight 0, so it does not enter output 1
+ndf.convolve(x, weights=np.array([1.0, 0.0, 1.0]))  # [nan  6. nan]
+ndf.convolve(np.array([1.0, 2.0, 3.0]), weights=np.ones(3))[1]  # 6.0, a sum
+ndf.nanconvolve(np.array([1.0, 2.0, 3.0]), weights=np.ones(3))[1]  # 2.0, a mean
+```
+
+## Gaussian filters and edge operators
+
+![Gaussian smoothing, derivatives, and the sobel, prewitt, and laplace operators on the test image.](../images/linear/gaussian_edges.png)
+
+The figure uses the overview crop, and every Gaussian panel uses `sigma=2` pixels.
+`gaussian_filter` builds its kernel from `sigma` and `order` (derivative order) and
+convolves. `order=(0, 1)` differentiates along x (axis 1), so each star is red (value
+rises with x) on its left side and blue (value falls) on its right side.
+`gaussian_laplace` sums the second derivatives over the axes. A peak curves down, so a
+star becomes a negative core in a positive ring. `gaussian_gradient_magnitude` is
+$\sqrt{\sum_a g_a^2}$, with $g_a$ the first derivative along axis $a$, so it is bright
+where a star's value changes fastest. The edge operators, which respond where the value
+changes fast, have no Gaussian smoothing. `sobel` and `prewitt` take the difference
+$x_{i+1} - x_{i-1}$ along the x axis and sum it over 3 neighboring rows with weights
+1, 2, 1 (`sobel`) or 1, 1, 1 (`prewitt`). `laplace` sums $x_{i-1} - 2x_i + x_{i+1}$
+over the axes. So a cosmic ray (arrow) gives a sharp red-blue pair, and `laplace` mostly
+shows the noise.
+
+```python
+# The kernel ends at truncate * sigma = 4 * 2 = 8 pixels, so these miss 0 and 1.
+ndf.gaussian_filter(np.ones(41), sigma=2.0, order=2)[20]  # -8.67e-05, not 0
+ramp = np.arange(41.0)  # slope 1
+ndf.gaussian_filter(ramp, sigma=2.0, order=1)[20]  # 0.99965, not 1
+ndf.sobel(ramp)[20]  # 2.0: [-1, 0, 1] is not divided by 2
+# output 2 skips the NaN, because the center weight of [-1, 0, 1] is 0
+ndf.sobel(np.array([0.0, 1.0, np.nan, 3.0, 4.0]))  # [ 1. nan  2. nan  1.]
+```
+
+## Savitzky-Golay filters
+
+![A cubic fitted to the samples of one 15-sample window, for a window with no NaN and for a window over the NaN gap.](../images/linear/savgol_fit.png)
+
+The Savitzky-Golay filter fits a polynomial to the samples of each window by least
+squares and returns its value at the window center. The fit chooses the polynomial $P$
+of degree `polyorder` (here 3) that minimizes
+
+$$\sum_t w_t \left(x_t - P(t)\right)^2,$$
+
+where $x_t$ is the retained sample at integer offset $t$ from the window center
+(samples, top axis) and $w_t$ is its weight (`weights`, default 1). The output is
+$P(0)$. With `deriv=k`, it is the $k$-th derivative of $P$ at 0, divided by `delta`$^k$
+(`delta` is the sample spacing, default 1). Left: in the test signal, the window of
+output 60 holds samples 53-67 (gray band). The cubic fitted to them has $P(0) = 0.439$
+(black dot), which is output 60, and slope $-0.058$ per sample (dashed line, the
+`deriv=1` output). Right: the window of output 123 holds samples 116-130, and samples
+120-125 are NaN. `nansavgol_filter` fits the cubic to the 9 retained samples, so output
+123 (0.700) fills the gap with the fitted curve.
+
+```python
+line = np.arange(9.0) ** 2  # 0, 1, 4, ..., 64
+line[4] = np.nan
+# mode="interp" (default) keeps each window inside the array, so all hold index 4
+ndf.savgol_filter(line, window_length=5, polyorder=2)  # all NaN
+# exact for a quadratic, with or without the gap (round(12) hides rounding error)
+ndf.nansavgol_filter(line, window_length=5, polyorder=2).round(12)
+# [ 0.  1.  4.  9. 16. 25. 36. 49. 64.]
+slope = ndf.nansavgol_filter(line, window_length=5, polyorder=2, deriv=1)
+slope.round(12)  # [ 0.  2.  4.  6.  8. 10. 12. 14. 16.]
+```
+
+## Per-pixel window means
+
+![A 5 x 6 input, its table Q of lower-left sums, and the four Q entries whose signed sum gives the sum of the orange window.](../images/linear/summed_area.png)
+
+Four entries of a precomputed table give the sum of any rectangular window (figure).
+Each entry $Q[y, x]$ holds the sum of all inputs in rows $0$ to $y - 1$ and
+columns $0$ to $x - 1$, so its row 0 and column 0 are 0. This table is a summed-area
+table, also called an integral image. $Q[4, 5] = 90$ holds the orange window (rows 1-3,
+columns 2-4, sum 28) and everything below and left of it. Subtract the block below the
+window ($Q[1, 5] = 30$) and the block left of it ($Q[4, 2] = 49$), then add back the
+lower-left block that both remove ($Q[1, 2] = 17$). For a window with rows $y_0$ to
+$y_1 - 1$ and columns $x_0$ to $x_1 - 1$,
+
+$$S = Q[y_1, x_1] - Q[y_0, x_1] - Q[y_1, x_0] + Q[y_0, x_0] = 90 - 30 - 49 + 17 = 28.$$
+
+Any window size costs 4 lookups ($2^d$ for $d$ array dimensions).
+
+![The test image, the window radius of each pixel, which grows from the image center, and the per-pixel mean.](../images/linear/variable_mean.png)
+
+The figure averages the test image with `nanvariable_mean_filter`. It and
+`variable_mean_filter` use the tables above to average each pixel over its own
+rectangular window, set by a `size` or `radius` array (radius $r$: $2r + 1$ pixels
+wide). Here $r = \lfloor 0.08 \rho \rfloor$ (an arbitrary choice), with $\rho$ the
+distance from the image center in pixels. The cosmic rays become squares that grow
+toward the image edges. Near the center $r = 0$, so the output equals the input, and
+the bad column stays NaN there. Farther out, each window holds non-NaN pixels, so the
+column is filled.
+
+```python
+row = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+ndf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
+# [1.  2.  3.  3.8 5. ]  3.8 = (2 + 3 + 4 + 5 + 5) / 5 with the padded 5
+ndf.variable_mean_filter(row, size=np.array([1, 2, 3, 4, 5]), mode="nearest")
+# [1.  1.5 3.  3.5 4.4]
+x = np.array([1.0, np.nan, 3.0, 4.0, 5.0])
+ndf.nanvariable_mean_filter(x, radius=np.array([0, 0, 1, 2, 0]), min_count=2)
+# [ nan  nan 3.5  4.25  nan]
+```
+
+## Rules at a glance
+
+The API reference states the parameter ranges, defaults, and NaN rules of each
+function. This table holds the other rules.
+
+| Topic | Rule |
+|---|---|
+| Copies and threads | As in [memory and threads](windows.qmd#memory-and-threads). Results of `convolve`, `correlate`, their `nan` versions, and the Gaussian filters with `method="direct"` are the same, bit for bit, for any thread count. |
+| Normalized sums | `nanconvolve`, `nancorrelate`, `nangaussian_filter`, and order-0 `gaussian_filter` divide by $W$ with no small-value check. Finite results stay within the range of the retained samples. |
+| Kernel sampling | Weights approximate pixel integration. Raise `oversample` until they stop changing. |
+| Astropy kernels | `astropy.convolution.Box2DKernel(w)` is `box(size=w, ndim=2)`. `astropy.convolution.Tophat2DKernel(r)` is `tophat(radius=r, ndim=2)`. `astropy.convolution.Gaussian2DKernel(x_stddev, y_stddev, theta)` is `gaussian(sigma=(y_stddev, x_stddev), rotation=R)` with `R` from the snippet. |
+| Gaussian units and range | Derivatives are per pixel: divide by the pixel scale to the power $k$ for order $k$. Coefficients that do not fit in `float64` raise `ValueError`. |
+| Separable smoothing | One 1-D pass per axis, the same mechanism as the separable [means](statistics.qmd#means). `min_count` applies after the last pass. |
+| Savitzky-Golay fit | The fit is linear in the data, so spikes enter the result. `basis="per_axis"` equals 1-D filters along one axis, then the next, on a window with no NaN. A common factor on `weights` changes nothing. `min_count` is 1 to the number of positive weights. The degree is never lowered. |
+| Savitzky-Golay stability | The test in the `nansavgol_filter` docstring (NaN when the retained samples do not determine the polynomial) is the only stability check, so a window with few retained samples can give a large finite value. Raise `min_count` to reject it. |
+| Savitzky-Golay cost | Per window, for $V$ window elements, $p$ polynomial terms, and $n$ retained samples: $O(V)$ without NaN, $O(Vp)$ at `mode="interp"` edges, $O(np^2)$ with NaN. No separable pass and no FFT (fast Fourier transform) method. |
+| Per-pixel means | Each output is the mean of its own window, so the image sum changes when the size changes. A `size` array of one constant gives `nanmean_filter` with that size, up to rounding. Padded samples count in the mean (the 3.8 above). One huge value, such as $10^{20}$, adds its rounding error to means far from it. Set it to NaN and use `nanvariable_mean_filter`. |
+| SciPy | `convolve`, `correlate`, the Gaussian filters, `sobel`, `prewitt`, and `laplace` match `scipy.ndimage`. `savgol_filter` raises `ValueError` for `deriv > polyorder`, where SciPy returns zeros. |
+| Variance, matched filter | See [Background, noise, and detection](background.qmd). |

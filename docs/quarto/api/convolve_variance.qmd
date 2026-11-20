@@ -1,0 +1,76 @@
+# convolve_variance { #reducers.ndfilters.convolve_variance }
+
+```python
+ndfilters.convolve_variance(
+    array,
+    noise,
+    weights,
+    *,
+    mode='reflect',
+    cval=0.0,
+    origin=0,
+    correlate=False,
+    noise_type='variance',
+)
+```
+
+Convolve an array and propagate its per-pixel variance.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**noise**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Per-pixel variance, or inverse variance when `noise_type` is ``"inverse_variance"``, with the shape of `array`. Cast to the dtype of `array`.
+
+<code>[**weights**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Finite real coefficients with as many dimensions as `array`, as in `convolve`.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per input axis, as in `median_filter`. Default is ``"reflect"``.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. These padded samples have zero variance. Default is ``0.0``.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Shift of the kernel center per axis, as in `convolve`. Default is ``0``.
+
+<code>[**correlate**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Use the orientation of `correlate` instead of `convolve`. Default is `False`.
+
+<code>[**noise_type**]{.parameter-name} [:]{.parameter-annotation-sep} [{\"variance\", \"inverse_variance\"}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'variance\']{.parameter-default}</code>
+
+:   Meaning of `noise`. Default is ``"variance"``.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[**output**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Weighted sum, equal to `convolve` (or `correlate`) bitwise.
+
+<code>[**variance**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Variance of `output`, with the shape and dtype of `array`.
+
+## Notes {.doc-section .doc-section-notes}
+
+Window element ``j`` (one kernel weight) has weight ``w[j]`` and reads the
+sample ``x[j]``. For independent noise with variance ``v[p]`` at pixel
+``p``, the output ``y = sum_j w[j] x[j]`` has variance
+``sum_p u[p]**2 v[p]``. Here ``u[p]`` is the sum of the weights of all
+window elements that read pixel ``p``. Boundary modes other than
+``"constant"`` can read one pixel through several window elements.
+
+NaN data propagate to both outputs. Noise that is NaN or negative under a
+nonzero weight gives a NaN variance and leaves `output` unchanged.
+Infinite variance (inverse variance ``0``) under a nonzero weight gives an
+infinite variance. Infinite data give an infinite `output` with a finite
+variance.

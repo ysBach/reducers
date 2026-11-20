@@ -1,0 +1,60 @@
+# gaussian_gradient_magnitude { #reducers.ndfilters.gaussian_gradient_magnitude }
+
+```python
+ndfilters.gaussian_gradient_magnitude(
+    array,
+    sigma,
+    *,
+    mode='reflect',
+    cval=0.0,
+    truncate=4.0,
+    radius=None,
+    axes=None,
+)
+```
+
+Calculate the Euclidean magnitude of Gaussian first derivatives.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**sigma**]{.parameter-name} [:]{.parameter-annotation-sep} [float or tuple of float]{.parameter-annotation}</code>
+
+:   Finite strictly positive Gaussian standard deviation in pixels, per selected axis (an axis listed in `axes`; by default every axis). A scalar broadcasts.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per selected axis: `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+<code>[**truncate**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [4.0]{.parameter-default}</code>
+
+:   Kernel radius in units of `sigma`, as in `gaussian_filter`. Default is `4.0`.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Exact per-selected-axis radius, overriding `truncate`.
+
+<code>[**axes**]{.parameter-name} [:]{.parameter-annotation-sep} [tuple of int or None]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Unique axes contributing to the norm. Default selects all axes.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New nonnegative map with the input shape and dtype.
+
+## Notes {.doc-section .doc-section-notes}
+
+The function computes the first derivative along each selected axis in
+`float64` and combines them with `numpy.hypot`. This avoids the overflow
+that squaring large finite derivatives can cause. It casts once at the
+end. Any NaN derivative makes the magnitude the canonical quiet NaN (one
+fixed NaN bit pattern per dtype).

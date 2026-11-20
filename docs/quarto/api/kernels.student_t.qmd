@@ -1,0 +1,58 @@
+# kernels.student_t { #reducers.ndfilters.kernels.student_t }
+
+```python
+ndfilters.kernels.student_t(
+    scale,
+    df,
+    *,
+    ndim=None,
+    rotation=None,
+    radius,
+    oversample=1,
+    normalize=True,
+)
+```
+
+Return a sampled multivariate Student-t kernel with an explicit radius.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**scale**]{.parameter-name} [:]{.parameter-annotation-sep} [float or sequence of float]{.parameter-annotation}</code>
+
+:   Positive widths in pixels along the principal axes (the symmetry axes of the profile). A scalar needs `ndim` unless `rotation` supplies it. Divide each principal-axis coordinate by its `scale`. Let ``d`` be the Euclidean norm of the divided coordinates. The profile is ``(1 + d**2 / df)**(-(df + ndim) / 2)``.
+
+<code>[**df**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}</code>
+
+:   Positive degrees of freedom.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Number of array axes. If omitted, the function infers it from a scale sequence or `rotation`.
+
+<code>[**rotation**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Orthogonal matrix. Column ``p`` is the direction of principal axis ``p`` (the axis of ``scale[p]``), with components in array-axis order. The function checks orthogonality with `numpy.allclose` to allow floating-point round-off.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}</code>
+
+:   Required nonnegative kernel radius per array axis. The kernel has ``2 * radius + 1`` pixels per axis. This heavy-tailed profile falls so slowly that it needs an explicit radius to end the kernel.
+
+<code>[**oversample**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Oversampling factor: the number of subpixels per axis. The function splits each pixel into ``oversample**ndim`` equal subpixels and averages the profile at their centers.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the sampled profile by its sum.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights with an odd length on each axis.
+
+## Notes {.doc-section .doc-section-notes}
+
+`df=1` gives a multivariate Cauchy profile (the Lorentzian in 1-D).
+It matches the `moffat` profile
+with ``alpha**2 = df * scale**2`` and ``beta = (df + ndim) / 2``.

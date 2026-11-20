@@ -50,6 +50,24 @@ rd.nanmean(values, axis=-1)      # reduce contiguous trailing-axis slices
 rd.nanpercentile(stack, [16, 50, 84], axis=0)
 ```
 
+## Filters, interpolation, and background
+
+Three submodules work on images and other N-D arrays:
+
+```python
+import reducers.ndfilters as ndf                 # window statistics and linear filters
+from reducers.interpolate import fixpix          # fill masked pixels
+from reducers.background import mesh_background  # background and RMS maps
+
+smooth = ndf.nanmedian_filter(image, size=5)
+```
+
+`reducers.ndfilters` holds the operators that compute each output pixel from a
+window around it: window statistics, robust statistics, convolution, Gaussian
+and Savitzky-Golay filters, edge operators, grey morphology, and variance
+propagation. Start with the [filter quickstart](tutorials/quickstart.qmd), then
+the [tutorials](tutorials/index.qmd) and [guides](guides/index.qmd).
+
 ## Maximum-performance Python API
 
 The high-level API above is the default interface. For fixed hot loops where

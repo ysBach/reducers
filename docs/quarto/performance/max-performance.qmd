@@ -333,3 +333,19 @@ the non-stacking axes and reuses the same per-level weight when weights are 1-D.
 
 For axis reductions, parallelism is across output elements. Scratch buffers are
 allocated once per Rayon worker, not once per output element.
+
+## Filters
+
+The N-D filters in `reducers.ndfilters` reuse the same pure-Rust selection
+kernel for medians and the same Rayon thread pool. Their own techniques are
+described elsewhere:
+
+- [Implementation notes](../guides/semantics.qmd#implementation-notes): GIL
+  release, N-D traversal, and the scratch buffer of each Rayon task.
+- [Large-window medians](filters.qmd#large-window-medians): the median
+  algorithms (`method="sortnet"`, `"histogram"`, and `"direct"`) and their cost
+  against window size.
+- [Why is boxcar slower than SciPy?](filters.qmd#why-is-boxcar-slower-than-scipy):
+  the arithmetic and memory costs of boxcar means compared with SciPy.
+- [Measurement setup](filters.qmd#measurement-setup): how the filter timings
+  were measured.

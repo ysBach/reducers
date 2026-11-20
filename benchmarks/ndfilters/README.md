@@ -32,7 +32,7 @@ source/extension hashes. Reports retain large-window regressions.
 The network trades temporary tap buffers for vectorized comparisons. Rolling
 means trade memory for exact removable sums, with no intermediate rounding.
 Neither method uses a hardcoded window-size dispatch or approximate median.
-See [results and limits](../docs/benchmarks.md).
+See [results and limits](../../docs/quarto/performance/filters.qmd).
 
 ### Sample CPU use
 
@@ -122,7 +122,7 @@ before timing. It records seven raw samples per implementation by default
 and alternates call order. It covers 72 finite contiguous-array cases across
 1-D/2-D/3-D and both floating dtypes. Timings include NumPy sliding-window padding.
 This does not establish performance for NaN omission, other layouts, or IRAF.
-See the [measured results](../docs/benchmarks.md).
+See the [measured results](../../docs/quarto/performance/filters.qmd).
 
 Add `--baseline /path/to/previous/ndfiltrs` to compare a trusted prior installed
 package in the same interpreter and NumPy environment. The script requires
@@ -145,7 +145,7 @@ This requires an environment already containing `astroimred`, NumPy, SciPy,
 and the built `reducers` extension. Add `--astroimred-src ../astroimred/src`
 to compare a source checkout. The script checks parity, records raw timings
 and source hashes, and includes sparse overhead cases. Reports label the
-independent SciPy reference separately. See [repair results](../docs/fixpix.md).
+independent SciPy reference separately. See [repair results](../../docs/quarto/guides/fixpix.qmd).
 
 You can also measure sparse linear and median methods without astroimred:
 
@@ -176,7 +176,7 @@ The script checks that each output agrees with repeated Astropy calls before
 timing. Add `--baseline /path/to/previous/ndfiltrs` to time `convolve` and
 `nanconvolve` against a prior build, alternating the call order. Add
 `--skip-astropy` to run only that comparison. See
-[variance timings](../docs/benchmarks.md#variance-propagation).
+[variance timings](../../docs/quarto/performance/filters.qmd#variance-propagation).
 
 ## Measure median filters and memory
 
@@ -220,7 +220,7 @@ counts. It is not a pass/fail reference for future algorithms.
 2048 and 4096 square float32 and float64 images, then times complete calls
 that return both the background and RMS maps. The check fails before timing
 when a difference exceeds the tolerances in
-[the guide](../docs/background.md#parity). sep and photutils are not project
+[the guide](../../docs/quarto/guides/background.qmd#parity). sep and photutils are not project
 dependencies. `uv run --with` installs them in a temporary environment:
 
 ```bash

@@ -43,5 +43,85 @@ website:
       - api/grow_mask.qmd
       - api/sigclip-settings.qmd
       section: Sigma clipping
+    - contents:
+      - api/median_filter.qmd
+      - api/nanmedian_filter.qmd
+      - api/mean_filter.qmd
+      - api/nanmean_filter.qmd
+      - api/min_filter.qmd
+      - api/nanmin_filter.qmd
+      - api/max_filter.qmd
+      - api/nanmax_filter.qmd
+      - api/var_filter.qmd
+      - api/nanvar_filter.qmd
+      - api/std_filter.qmd
+      - api/nanstd_filter.qmd
+      - api/rank_filter.qmd
+      section: Neighborhood statistics (reducers.ndfilters)
+    - contents:
+      - api/percentile_filter.qmd
+      - api/nanpercentile_filter.qmd
+      - api/mad_filter.qmd
+      - api/nanmad_filter.qmd
+      - api/sigma_clipped_filter.qmd
+      - api/mode_filter.qmd
+      - api/nanmode_filter.qmd
+      - api/biweight_location_filter.qmd
+      - api/nanbiweight_location_filter.qmd
+      - api/biweight_scale_filter.qmd
+      - api/nanbiweight_scale_filter.qmd
+      section: Robust neighborhood statistics (reducers.ndfilters)
+    - contents:
+      - api/variable_mean_filter.qmd
+      - api/nanvariable_mean_filter.qmd
+      section: Per-pixel windows (reducers.ndfilters)
+    - contents:
+      - api/convolve.qmd
+      - api/correlate.qmd
+      - api/nanconvolve.qmd
+      - api/nancorrelate.qmd
+      - api/convolve_variance.qmd
+      - api/nanconvolve_variance.qmd
+      - api/matched_filter.qmd
+      - api/MatchedFilterResult.qmd
+      section: Convolution and correlation (reducers.ndfilters)
+    - contents:
+      - api/gaussian_filter.qmd
+      - api/nangaussian_filter.qmd
+      - api/gaussian_laplace.qmd
+      - api/gaussian_gradient_magnitude.qmd
+      section: Gaussian filters (reducers.ndfilters)
+    - contents:
+      - api/savgol_filter.qmd
+      - api/nansavgol_filter.qmd
+      section: Savitzky-Golay filters (reducers.ndfilters)
+    - contents:
+      - api/kernels.box.qmd
+      - api/kernels.tophat.qmd
+      - api/kernels.ring.qmd
+      - api/kernels.gaussian.qmd
+      - api/kernels.moffat.qmd
+      - api/kernels.student_t.qmd
+      - api/kernels.sample.qmd
+      section: Kernels (reducers.ndfilters)
+    - contents:
+      - api/sobel.qmd
+      - api/prewitt.qmd
+      - api/laplace.qmd
+      - api/grey_dilation.qmd
+      - api/grey_opening.qmd
+      - api/grey_closing.qmd
+      - api/white_tophat.qmd
+      - api/black_tophat.qmd
+      - api/morphological_gradient.qmd
+      - api/morphological_laplace.qmd
+      section: Derivatives and morphology (reducers.ndfilters)
+    - contents:
+      - api/fixpix.qmd
+      section: Masked-pixel repair (reducers.interpolate)
+    - contents:
+      - api/mesh_background.qmd
+      - api/MeshBackground.qmd
+      section: Background estimation (reducers.background)
     id: api
   - id: dummy-sidebar

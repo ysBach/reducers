@@ -3,7 +3,7 @@
 //! The array is divided into boxes ("meshes"). Each mesh gets a robust
 //! background and RMS from its valid samples. Meshes with too few samples
 //! are replaced from valid neighbors, the grid is median filtered, and a
-//! spline maps it back to full resolution. See `docs/background.md`.
+//! spline maps it back to full resolution. See `docs/quarto/guides/background.qmd`.
 
 mod sep_interpolation;
 

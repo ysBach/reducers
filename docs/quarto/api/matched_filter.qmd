@@ -1,0 +1,98 @@
+# matched_filter { #reducers.ndfilters.matched_filter }
+
+```python
+ndfilters.matched_filter(
+    array,
+    noise,
+    template,
+    *,
+    mode='reflect',
+    cval=0.0,
+    origin=0,
+    weighting='inverse_variance',
+    ignore_inf=False,
+    min_count=1,
+    noise_type='variance',
+)
+```
+
+Fit a template amplitude at every position and map its significance.
+
+This is a matched filter: it correlates the data with the expected signal
+shape, `template`, to find that shape in noise.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension, for example a background-subtracted image. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**noise**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Per-pixel variance, or inverse variance when `noise_type` is ``"inverse_variance"``, with the shape of `array`. Cast to the dtype of `array`.
+
+<code>[**template**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Finite real template, such as a point-spread function (PSF) image, with as many dimensions as `array` and at least one nonzero entry. It is correlated, so it keeps its orientation.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [str or tuple of str]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per input axis, as in `median_filter`. Default is ``"reflect"``.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. These padded samples have zero variance. Default is ``0.0``.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Shift of the template center per axis, as for the kernel center in `correlate`. Default is ``0``.
+
+<code>[**weighting**]{.parameter-name} [:]{.parameter-annotation-sep} [{\"inverse_variance\", \"kernel\"}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'inverse_variance\']{.parameter-default}</code>
+
+:   Coefficients ``template / v`` (default), where ``v`` is the noise variance from `noise`, or ``template`` alone (``"kernel"``).
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Also omit samples with infinite data. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Minimum number of retained samples under nonzero template entries, between ``1`` and the number of nonzero template entries. Where fewer remain, `snr`, `amplitude`, and `variance` are NaN. Padded samples count toward `min_count` like other samples. Default is ``1``.
+
+<code>[**noise_type**]{.parameter-name} [:]{.parameter-annotation-sep} [{\"variance\", \"inverse_variance\"}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'variance\']{.parameter-default}</code>
+
+:   Meaning of `noise`. Default is ``"variance"``.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [MatchedFilterResult]{.parameter-annotation}</code>
+
+:   Named tuple ``(snr, amplitude, variance)`` of arrays with the shape and dtype of `array`.
+
+## Notes {.doc-section .doc-section-notes}
+
+Window element ``j`` (one template position) has template value ``w[j]``
+and reads the sample ``x[j]`` with noise variance ``v[j]``. With
+coefficients ``a[j]`` equal to ``w[j] / v[j]`` (inverse-variance
+weighting) or ``w[j]`` (kernel weighting), over retained samples:
+
+- ``N = sum_j a[j] x[j]`` and ``S = sum_j w[j] a[j]``.
+- `amplitude` is ``N / S``.
+- `variance`, the variance of `amplitude`, is ``Var(N) / S**2``, with
+  ``Var(N) = sum_p u[p]**2 v[p]``. Here ``u[p]`` is the sum of the
+  coefficients of all window elements that read pixel ``p``.
+- `snr` is ``N / sqrt(Var(N))``.
+
+If the data equal ``A * template`` plus independent zero-mean noise,
+`amplitude` is an unbiased estimate of ``A``. With inverse-variance
+weighting, it is the minimum-variance linear unbiased estimate, and
+`variance` equals ``1 / S`` where no pixel is read through more than one
+window element. With uniform variance, both weightings give the same
+`snr`, except with ``mode="constant"`` and a finite `cval`: kernel
+weighting keeps the padded samples, which have zero variance, and
+inverse-variance weighting omits them.
+
+NaN data, NaN or negative noise, and infinite variance (inverse variance
+``0``) omit the sample. Inverse-variance weighting also omits samples with
+zero variance, whose weight would be infinite. This includes the padded
+samples of ``mode="constant"``.

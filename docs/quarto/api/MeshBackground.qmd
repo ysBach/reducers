@@ -1,0 +1,29 @@
+# MeshBackground { #reducers.background.MeshBackground }
+
+```python
+background.MeshBackground()
+```
+
+Result of `mesh_background`.
+
+## Attributes {.doc-section .doc-section-attributes}
+
+<code>[**background, rms**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Full-resolution background and RMS (noise standard deviation) maps with the shape and dtype of the input.
+
+<code>[**mesh_background, mesh_rms**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   `float64` mesh grids after fill and median filter.
+
+<code>[**mesh_valid**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   Boolean grid. `True` where the mesh is valid, before fill. The `min_valid_fraction` parameter of `mesh_background` gives the rule.
+
+<code>[**mesh_finite_count, mesh_retained_count**]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   `int64` grids: finite unmasked samples, and samples used by the final statistics.
+
+<code>[**global_background, global_rms**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}</code>
+
+:   Medians of the background and RMS grids, respectively.

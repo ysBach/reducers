@@ -1,0 +1,68 @@
+# nanmad_filter { #reducers.ndfilters.nanmad_filter }
+
+```python
+ndfilters.nanmad_filter(
+    array,
+    size=None,
+    *,
+    footprint=None,
+    origin=0,
+    scale=1.0,
+    mode='reflect',
+    cval=0.0,
+    ignore_inf=False,
+    min_count=1,
+)
+```
+
+Calculate local median absolute deviations after omitting NaNs.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. A scalar broadcasts to every axis. A tuple has one entry per axis. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Window with as many dimensions as `array`. Nonzero entries select samples. Pass `size` or `footprint`, not both.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis, as in `median_filter`. Default is `0`.
+
+<code>[**scale**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [1.0]{.parameter-default}</code>
+
+:   Finite nonnegative multiplier applied to the MAD. Default is `1.0` (the unscaled MAD). About `1.4826` (``1 / 0.67449``) makes the result estimate the standard deviation of Gaussian noise.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. A NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is `True`. Default is `0.0`.
+
+<code>[**ignore_inf**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [False]{.parameter-default}</code>
+
+:   Also omit infinities when `True`. Default is `False`.
+
+<code>[**min_count**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Required retained samples before calculating the MAD. Default is `1`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype. A window with fewer than `min_count` retained samples gives the canonical quiet NaN (one fixed NaN bit pattern per dtype), with no warning.
+
+## Notes {.doc-section .doc-section-notes}
+
+Both medians use the same retained samples. NaNs created by an undefined
+deviation are not omitted again. Arithmetic and scaling follow `mad_filter`.
+Padded samples count toward `min_count` like other samples.

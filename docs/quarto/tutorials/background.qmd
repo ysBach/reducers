@@ -1,0 +1,265 @@
+---
+title: "Background, noise, and detection"
+---
+
+`mesh_background` estimates the smooth background under the stars and the local noise
+standard deviation (std), called the RMS (root mean square) map. It uses
+[sigma-clipped](statistics.qmd#sigma-clipping) statistics of boxes, which SExtractor (a
+source-detection program) calls meshes: samples far from the median, in std units, are
+rejected repeatedly, so star pixels drop out. `convolve_variance` and
+`nanconvolve_variance` carry each pixel's noise variance through a [weighted
+sum](linear.qmd#convolve-and-correlate). `matched_filter` uses this to give a
+signal-to-noise (S/N) map: a fitted star flux divided by its noise std.
+
+![Steps 1-4 of the mesh method on the test image, the RMS map, the true background, and the map error. The list below explains each step.](../images/background/overview.png)
+
+The figure runs `mesh_background(data, box_size=16)` on the 128 x 128 [test
+image](windows.qmd): 15 stars and some defects (red: a NaN column) on a smooth background
+with a broad bump (lower right), and noise std $\sigma = 1$. Each numbered step removes
+one problem:
+
+1. Cut the image into 16 x 16 pixel meshes (an arbitrary size) and take one background
+   value per mesh from its clipped samples, so star pixels do not raise it.
+2. Replace each value with the median of the 3 x 3 meshes around it, so one mesh that a
+   star still raises does not distort the map.
+3. Draw a cubic spline (a smooth curve of cubic pieces) through the mesh centers, so
+   every pixel gets a value with no steps.
+4. Subtract the map, so the stars sit on a flat level near 0.
+
+The RMS map repeats steps 1-3 with the std of each mesh's clipped samples. Against the
+true background, the map has a root-mean-square error of 0.135. Within 20 pixels of the
+bump's center, it is 0.24 too low on average, because the median filter of step 2
+flattens the bump (-0.04 with `filter_size=1`, which turns the filter off). Snippets
+assume `import numpy as np` and `import reducers.ndfilters as ndf`.
+
+```python
+from reducers.background import mesh_background
+rng = np.random.default_rng(0)
+image = 100 + rng.normal(0, 5, (512, 512))  # level 100, noise sigma 5
+image[200:210, 300:310] += 1000  # one bright source
+result = mesh_background(image, box_size=64)  # 64 x 64 pixel meshes
+result.global_background, result.global_rms  # mesh medians: (99.992..., 4.922...)
+result.mesh_retained_count[3, 4]  # 3983 of 4096: clipping removed the source
+```
+
+## Meshes and mesh statistics
+
+![Left: the pixel values of one mesh with a star and the result of each estimator (a rule that gives the mesh value). Right: the error of each estimator in all 64 meshes.](../images/background/mesh_statistic.png)
+
+`estimator` selects the whole mesh rule. The default `"sextractor"` runs SExtractor's
+clipping steps and returns the SExtractor
+[mode](statistics.qmd#robust-location-and-scale), an estimate of the most common value
+from the clipped median and mean. `"sigma_clip"` clips as `sigma_clipped_filter` does
+and returns `statistic` (`"mean"` or `"median"` in the figure). `mode_estimator` only
+picks the mode formula for `estimator="sigma_clip"` with `statistic="mode"`. Left: the
+histogram of one mesh that holds part of a star (light blue box in the inset). Clipping
+retains 191 of its 255 finite pixels, so the default returns 11.9, close to the true
+background 12.1, while the mean of all pixels is 21.0. Right: in all 64 meshes, the
+clipped estimators stay within 0.45 of the true background, and the plain mean is off by
+up to 8.9.
+
+## Validity and fill
+
+![Left: the fraction of usable pixels in each mesh near a masked region. Middle and right: two rules that give a value to each of the 12 meshes with too few usable pixels.](../images/background/validity_fill.png)
+
+Left: each number is the fraction of a mesh's pixels that are finite and not in `mask`
+(light orange, an arbitrary region). A mesh below `min_valid_fraction` (default 0.5) is
+invalid, because too few pixels remain for a reliable value: here 12 meshes (black
+labels). Middle and right: each invalid mesh (solid outline) gets a value from valid
+meshes, with distance $d$ counted in meshes. `fill="nearest"` averages the closest valid
+meshes: the top-left one has two at $d = 1$ (dashed, 10.2 and 10.5), so it gets 10.4.
+`fill="idw"` (inverse-distance weighting) averages the `idw_neighbors` (default 10)
+nearest valid meshes with weight $1/d^p$, $p$ = `idw_power` (default 1).
+
+## Median filter and interpolation
+
+![One row of meshes: the mesh values, the median of 3 neighboring meshes with two rules for the end meshes, and the spline map.](../images/background/filter_interpolation.png)
+
+The figure follows one row of meshes (image rows 16-31) through steps 1-3, with
+`filter_size=(1, 3)`: the median uses 1 mesh along y and 3 along x. A faint star near x
+= 98 raises the mesh at x = 96-111 to 13.97 (arrow). With the star's light subtracted,
+that mesh reads 13.76. The median of it and its two neighbors gives 13.40 (blue dot). At
+an end mesh, `filter_edge="shrink"` (default) narrows the window until it is centered,
+here to the mesh itself, so it keeps the value. `"truncate"` takes the median of the two
+meshes that exist, which is their mean (red squares). The spline map (blue line) passes
+through the filtered values at the mesh centers. The default `interpolation="spline"` is
+a natural cubic spline: zero curvature at the end centers, and the end pieces extended
+beyond them (gray). `interpolation="sextractor"` targets the sep 1.4.1 map, defects
+included ([Reference settings](#reference-settings)).
+
+## Variance propagation
+
+![Predicted variance from convolve_variance and nanconvolve_variance against the variance measured over 4000 simulated noise rows.](../images/background/variance_check.png)
+
+`convolve_variance` takes the noise variance of each input pixel (`noise`) and returns
+the filtered data and the variance of each output: how much it would scatter if the
+noise were drawn again. The figure checks this on 4000 simulated rows of pure noise: the
+measured variance (gray) stays within 4.9% of the prediction (blue). Smoothing lowers
+the variance: input 1 gives 0.094, the sum of the squared weights. At each edge,
+[`reflect`](windows.qmd#boundary-modes) reads the same samples twice, so the variance
+nearly doubles. The dashed reference squares each weight on its own and misses this.
+Next to the NaN gap, `nanconvolve_variance` averages fewer samples, so the variance
+rises. For one output, window element $k$ has weight $w_k$ and reads pixel $p(k)$, and
+pixel $p$ has value $x_p$ and variance $v_p$, independent between pixels:
+
+$$y = \sum_k w_k x_{p(k)} = \sum_p u_p x_p, \qquad u_p = \sum_{k: p(k)=p} w_k, \qquad \operatorname{Var}(y) = \sum_p u_p^2 v_p .$$
+
+Window elements that read the same pixel are perfectly correlated, so their weights add
+before squaring. `nanconvolve_variance` divides by the retained weight sum
+$W = \sum_k w_k$:
+
+$$y = \frac{1}{W} \sum_p u_p x_p, \qquad \operatorname{Var}(y) = \frac{1}{W^2} \sum_p u_p^2 v_p .$$
+
+```python
+ndf.convolve_variance([1.0, 2.0, 4.0], noise=[1.0, 10.0, 100.0], weights=[3.0, 2.0, 1.0])
+# (array([ 9., 17., 22.]), array([  99.,  941., 2510.]))
+# output 0 reads pixel 0 with weights 1 and 2: (1 + 2)**2 * 1 + 3**2 * 10 = 99
+ndf.nanconvolve_variance(
+    [1.0, np.nan, 5.0], noise=[2.0, 7.0, 6.0], weights=[1.0, 2.0, 1.0]
+)
+# (array([1., 3., 5.]), array([2., 2., 6.]))  middle: (1 + 5)/2, (2 + 6)/2**2
+```
+
+## Matched filter
+
+![The template (the star shape that the filter looks for), the test image minus its background, the S/N map with a line at S/N 5, and the S/N distribution of pixels away from stars.](../images/background/matched_filter.png)
+
+A matched filter fits a star-shaped template to the pixels around each pixel. Here the
+template is the point-spread function (PSF, the image of a point source): a Gaussian of
+std 1.5 pixels. `matched_filter` returns the amplitude (the star flux for a template
+that sums to 1), its variance, and `snr` (amplitude / its std), which has mean 0 and std
+1 on pure noise. With defects set to NaN (red), the call is
+`matched_filter(data - background, noise=rms**2, template=psf)`. The 12 regions above
+S/N 5 (orange, an arbitrary threshold) hold all 15 stars, and each holds at least one:
+three close stars merge into one region, and two into another. Right: away from stars
+(star light below 0.01 within 4 pixels), the S/N follows the pure-noise curve with the
+true background. With the estimated background it is shifted and wider. A background
+error $\delta$, constant over the template values $w_k$, shifts the S/N by
+$\delta \sum_k w_k / (\sigma \sqrt{\sum_k w_k^2})$, here $5.3 \delta / \sigma$. The
+errors of the background and RMS maps vary over the image, which widens the curve.
+
+At each position the model is $x_k = A w_k + n_k$, with data $x_k$ at window element
+$k$, template $w$, amplitude $A$, and independent zero-mean noise $n_k$ of variance
+$v_k$. The filter uses $a_k = w_k / v_k$ (default, weighted least squares) or
+$a_k = w_k$ (`weighting="kernel"`):
+
+$$N = \sum_k a_k x_k, \qquad S = \sum_k w_k a_k, \qquad \hat A = \frac{N}{S}, \qquad \operatorname{Var}(\hat A) = \frac{\operatorname{Var}(N)}{S^2}, \qquad \mathrm{snr} = \frac{N}{\sqrt{\operatorname{Var}(N)}} .$$
+
+$\operatorname{Var}(N) = \sum_p \bigl(\sum_{k: p(k)=p} a_k\bigr)^2 v_p$ groups the
+window elements by pixel as above.
+
+```python
+psf = ndf.kernels.gaussian(sigma=1.5, ndim=2)  # 13 x 13, sums to 1
+image = np.zeros((31, 31))
+image[9:22, 9:22] = 50.0 * psf  # point source of total flux 50 at (15, 15)
+snr, amplitude, variance = ndf.matched_filter(
+    image, noise=np.ones(image.shape), template=psf
+)
+amplitude[15, 15], variance[15, 15], snr[15, 15]  # (50.0, 28.27..., 9.40...)
+# variance = 1 / sum(psf**2) for unit noise, snr = 50 / sqrt(variance)
+```
+
+## Rules at a glance
+
+Docstrings state the rest.
+
+| Topic | Rule |
+|---|---|
+| Meshes | Mesh $g$ covers indices $gb$ to $\min((g+1)b, L) - 1$ for box size $b$ and axis length $L$, so there are $\lceil L/b \rceil$ meshes. A box longer than the axis gives one mesh. |
+| Clipping pass | The bounds `center - sigma_lower*spread` and `center + sigma_upper*spread` are included. Rejected samples never return. |
+| `estimator="sextractor"` | Keep samples within the mean ± 2 std. From all samples, keep those within that subset's mean ± 5 of its std. Clip at the median ± 3 std until stable, at most 100 passes. |
+| Valid mesh | Also needs a finite background and RMS. |
+| Fill | Euclidean distance in mesh-index units. The RMS grid is filled with the same weights. |
+| Median filter | An even count takes the mean of the two middle values. |
+| Spline | Node $g$ at $(g + 0.5)b - 0.5$, also for a partial edge mesh. The end cubic continues beyond the end nodes. One mesh gives a constant, two give a line. A plane is exact. |
+| Errors | `ValueError`: zero box size, even filter size, wrong entry count, `min_valid_fraction` outside 0 to 1, `idw_neighbors` below 1, NaN `filter_threshold`, wrong mask shape, unknown option. `TypeError`: non-integer size, `bool` sigma, masked or non-numeric mask, masked or boolean `noise`. |
+| Cost | Each mesh sorts its samples. Fill compares every invalid mesh with every valid mesh ([timings](../performance/filters.qmd#mesh-background)). |
+| Orientation | `convolve_variance` and `nanconvolve_variance` use the orientation and `origin` of `convolve` (of `correlate` with `correlate=True`). `matched_filter` uses those of `correlate`. |
+| Noise model | Pixel covariance (for example after resampling) is not modeled, which makes the variance too low. Samples omitted because of their noisy values (for example by clipping) also bias the variance. |
+| Infinite data | Infinite estimate, finite variance, unless `ignore_inf=True` omits the sample. |
+| `snr` | NaN for a NaN estimate. Infinite for a zero $\operatorname{Var}(N)$, NaN if the numerator is also zero. With `weighting="kernel"` it equals `output / sqrt(variance)` of `convolve_variance(..., correlate=True)`. |
+| Arithmetic | `float64` sums that rescale on overflow or underflow, so finite inputs with a representable variance give a finite variance. One cast to the data dtype. |
+
+## Reference settings
+
+These calls reproduce the output of sep 1.4.1 (SExtractor's routines as a Python
+library) and the meshes of photutils 3.1.1 (an Astropy photometry package). The
+`mesh_background` docstring maps each parameter.
+
+```python
+from reducers.background import mesh_background
+rng = np.random.default_rng(1)
+image = rng.normal(100, 5, (256, 256))  # stand-in data
+mask = np.zeros(image.shape)
+bh, bw, fh, fw, fthresh, maskthresh = 64, 64, 3, 3, 0.0, 0.0  # sep.Background arguments
+sep_like = mesh_background(
+    image,
+    box_size=(bh, bw),
+    mask=mask > maskthresh,
+    filter_size=(fh, fw),
+    filter_threshold=fthresh,
+    interpolation="sextractor",
+)
+photutils_like = mesh_background(
+    image,
+    box_size=64,
+    mask=mask,
+    estimator="sigma_clip",
+    maxiters=10,
+    min_valid_fraction=0.9,
+    valid_count="retained",
+    valid_base="box",
+    fill="idw",
+    filter_edge="truncate",
+)  # Background2D, exclude_percentile=10
+sep_like.global_background, photutils_like.global_background  # (99.957..., 99.957...)
+```
+
+| Topic | Reference | reducers |
+|---|---|---|
+| Statistics | SExtractor and sep bin each mesh in a histogram. sep uses `float32`. | Exact samples in `float64`. Mesh values differ by a few histogram bins. |
+| NaN pixels | The sep result is undefined. | Nonfinite samples are dropped. Pass `mask` when you compare with sep. |
+| Filter size | An even size acts as the next odd size. | An even size raises `ValueError`. |
+| Global RMS | A nonpositive median RMS becomes the median of the positive values, or 1. | The median. |
+| Spline | Three defects: the map is not a natural cubic spline, row nodes sit half a pixel from the mesh center, and with one mesh row the columns are interpolated linearly. | `interpolation="sextractor"` targets them (see the [interpolation references](../guides/background.qmd#interpolation-references)). The default `"spline"` has none. |
+| photutils interpolation | `scipy.ndimage.zoom` (cubic, `mode="reflect"`), clipped to the grid's range. | A natural spline at the same nodes. Maps differ most near the edges. |
+| photutils IDW ties | Exactly 10 neighbors, so a tie at the 10th distance is broken in an order that can change. | All tied meshes count. |
+| photutils options | `coverage_mask`, `fill_value`, biweight and custom estimators. Meshes rounded to the input dtype. | None. Set coverage pixels afterwards, for example `np.where(coverage, fill_value, result.background)`. `float64` meshes. |
+| photutils partial boxes | photutils 3.x uses the pixels of each partial box. | The same. With `valid_base="box"` and fraction 0.9, most partial boxes are invalid and filled. |
+
+## Comparison with SExtractor detection filtering
+
+Sources: SExtractor commit
+[`90296de`](https://github.com/astromatic/sextractor/tree/90296de1a23607f2501864d4d6c1f757755f0ee7)
+and its [weighting documentation](https://sextractor.readthedocs.io/en/latest/Weighting.html).
+In the table, $w_j$ are the filter mask weights and $v_j$ the pixel variances.
+
+| Topic | SExtractor | `matched_filter` |
+|---|---|---|
+| Weighting | Plain mask, no inverse-variance weighting. | Same as `weighting="kernel"`. |
+| Orientation | Correlation: the mask is not flipped. | Correlation. |
+| Threshold | `DETECT_THRESH * sqrt(sum_j w_j v_j)`: the variance is filtered with $w$, not $w^2$. `DETECT_THRESH` is in background std. | The filtered image has variance $\sum_j w_j^2 v_j$. For uniform $v$ and a unit-sum mask, threshold $t$ equals `snr` threshold $t/\sqrt{\sum_j w_j^2}$. Otherwise they are not proportional. |
+| Normalization | Divides the mask by $\sum_j \lvert w_j \rvert$, or by $\sqrt{\sum_j w_j^2}$ for a zero-sum mask. | `snr` ignores the template scale. The amplitude scales inversely. |
+| Edges | Omits window elements beyond the image edge, without renormalizing. | Same as `mode="constant", cval=0.0` with `weighting="kernel"`. |
+| Missing data | No NaN handling. A zero weight sets the variance to `1e30`, which raises the threshold of every neighbor within reach of the filter. | Omits NaN data and zero inverse-variance weights. |
+| Precision | Single precision. | `float64`. |
+
+## Source attribution
+
+`interpolation="sextractor"` targets the 2-D maps returned by sep 1.4.1. It is
+written from measurements of the public sep interface, which the
+[mesh background guide](../guides/background.qmd#interpolation-references)
+lists. The default `interpolation="spline"` is a natural cubic spline written
+from its mathematical definition. Other options named after SExtractor are
+written from their descriptions, not from the upstream code.
+
+## Parity
+
+With sep and photutils installed, the tests compare with them. Against sep,
+mesh-constant images agree within 4 `float32` ulps (units in the last place), and the
+mesh values of noisy images ($\sigma = 5$) within 4 histogram bins (0.21). Against
+photutils, mesh values agree within `1e-12` relative for `float64` input (for IDW fill,
+only without a tie at the 10th neighbor) and within 2 `float32` epsilons for `float32`
+input. In the 512 x 512 benchmark image ($\sigma = 5$, 64 x 64 meshes), the full maps
+differ from sep by at most 0.037 (background) and 0.0087 (RMS), and from photutils by at
+most 0.81 at the edges and 0.10 inside the outer ring of nodes.

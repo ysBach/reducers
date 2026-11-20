@@ -1,0 +1,57 @@
+# grey_dilation { #reducers.ndfilters.grey_dilation }
+
+```python
+ndfilters.grey_dilation(
+    array,
+    size=None,
+    *,
+    footprint=None,
+    mode='reflect',
+    cval=0.0,
+    origin=0,
+)
+```
+
+Dilate: take the maximum over the window reversed along every axis.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**array**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}</code>
+
+:   Array with native-endian `float32` or `float64` dtype and at least one dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays raise `ValueError`.
+
+<code>[**size**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Rectangular window size. Default is `3` when `footprint` is `None`.
+
+<code>[**footprint**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Flat structuring element (a window shape with no weights) with as many dimensions as `array`. Nonzero entries select samples. Pass `size` or `footprint`, not both.
+
+<code>[**mode**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'reflect\', \'constant\', \'nearest\', \'mirror\', \'wrap\'} or tuple]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'reflect\']{.parameter-default}</code>
+
+:   Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
+
+<code>[**cval**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [0.0]{.parameter-default}</code>
+
+:   Value of the padded samples when ``mode='constant'``, cast to the input dtype. Default is `0.0`.
+
+<code>[**origin**]{.parameter-name} [:]{.parameter-annotation-sep} [int or tuple of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [0]{.parameter-default}</code>
+
+:   Window shift per axis. A positive value moves the window toward higher indices, the reverse of `min_filter`, as in SciPy. Default is `0`.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   New array with the input shape and dtype.
+
+## Notes {.doc-section .doc-section-notes}
+
+Erosion needs no separate function: it is `min_filter`. This function
+matches `scipy.ndimage.grey_dilation` for flat structuring elements.
+To mirror the window, the function reverses the footprint along every axis
+and passes ``-origin`` to `max_filter`, or ``-origin - 1`` on an axis with
+an even window length, so that each mirrored offset is exactly the negated
+original offset. This is why a positive `origin` moves this window toward
+higher indices. NaNs propagate.

@@ -1,0 +1,165 @@
+---
+title: "Repairing bad pixels"
+---
+
+`fixpix` replaces only the pixels that a mask marks as bad (the masked pixels) and
+leaves every other pixel unchanged. Linear repair (the default) draws a straight line
+across each bad region, along the axis where the region is shortest. Median and mean
+repair compute the [median](statistics.qmd#median-and-rank) and
+[`nancorrelate`](linear.qmd#missing-samples) filters only at the masked pixels.
+
+![Top: a crop of the test image, its mask, and three repairs. Bottom: the error of each repair along the bad column.](../images/fixpix/overview.png)
+
+Top row, left to right: a 48 x 48 crop of the [test image](windows.qmd), its mask, and the
+output of each method. Each method writes only the black mask pixels, here the bad column x = 70
+and four isolated defects. The bottom plot shows the error of each method (repaired
+value minus the noise-free value, known because the image is synthetic) along the
+90-pixel bad column, with noise standard deviation $\sigma = 1$ per pixel. On the 73
+rows outside the gray band (an arbitrary cut), the root-mean-square errors are
+0.69 for linear repair, 0.43 for the 3 x 3 median, and 0.16 for the Gaussian mean
+(weights from `ndf.kernels.gaussian`, standard deviation 1.5 pixels, arbitrary). More
+samples leave less noise: linear repair averages 2 pixels (expected error
+$\sigma/\sqrt{2} = 0.71$), the median uses 6 or 7, and the Gaussian mean 155 to 162.
+In the gray band, light from the circled star reaches the column. There the Gaussian
+mean, whose 13 x 13 weights reach pixels closer to the star, has the largest error, so
+the best method depends on the scene.
+
+Code snippets assume `import numpy as np` and `import reducers.ndfilters as ndf`.
+
+## Linear repair
+
+![Linear repair of four 8-sample rows. Thick outlines mark the unmasked samples at the two ends of each run (consecutive masked samples).](../images/fixpix/linear_runs.png)
+
+A run is a group of consecutive masked samples (orange) along one axis. Linear repair
+draws a straight line between the unmasked samples at the two ends of the run (thick
+outline): position $k = 1, \dots, L$ of a run of $L$ samples gets the value
+
+$$v_k = a + \frac{b - a}{L + 1} k,$$
+
+where $a$ and $b$ are the values of the unmasked samples before and after the run. In
+the top row, the run at indices 2-4 ($L = 3$) lies between $a = 2$ and $b = 10$, so each
+step adds $(10 - 2)/4 = 2$ and the run becomes 4, 6, 8 (light blue = written). A run at the
+array edge has an unmasked sample at one end only, used as both $a$ and $b$, so the run
+copies it. A run that fills the whole row has no unmasked sample and stays unchanged
+(still orange). If the sample at one end is an unmasked NaN, the run becomes NaN, so
+mask such samples too.
+
+## Shortest run and priority
+
+![Linear repair with two values of priority, the axis order that breaks ties between equally short runs. Each line joins the unmasked pixels at the ends of the run that a masked pixel uses.](../images/fixpix/linear_priority.png)
+
+With more than one axis, each masked pixel (orange) lies in one run per axis, and
+`fixpix` interpolates along the shorter run (dark line, dots at its ends). For example,
+pixel (y, x) = (4, 3) (thick outline) lies in a 3-pixel run along x and a 1-pixel run
+along y, so it uses the unmasked pixels 4 below and 9 above, and becomes
+$(4 + 9)/2 = 6.5$. The isolated pixels (1, 2) and (2, 0) have 1-pixel runs on both axes
+(pink). For such a tie, `priority` lists the axes in order of preference, where axis
+0 is y and axis 1 is x. The default `priority=(1, 0)` uses x, so (1, 2) gets
+$(1 + 0)/2 = 0.5$ and the edge pixel (2, 0) copies its one unmasked neighbor, 6. With
+`priority=(0, 1)` they use y and get 2.5 and 4.
+
+```python
+from reducers.interpolate import fixpix
+image = np.array([[1.0, 8.0, 3.0], [7.0, 99.0, 1.0], [4.0, 2.0, 9.0]])
+bad = image == 99.0
+fixpix(image, mask=bad)[1, 1]  # 4.0 = (7 + 1) / 2, along x
+fixpix(image, mask=bad, priority=(0, 1))[1, 1]  # 5.0 = (8 + 2) / 2, along y
+```
+
+## Median and mean repair
+
+![Median and mean repair with a 3 x 3 window. Thick outlines mark the 6 retained (unmasked, not NaN) samples in the window of pixel (3, 3).](../images/fixpix/neighbors.png)
+
+`method="median"` and `method="mean"` replace each masked pixel (orange) with the
+median or mean of the retained samples in its own
+[window](windows.qmd#window-shape-and-origin). A sample is retained when it is unmasked
+in the original mask and not NaN (and not infinite with `ignore_inf=True`). A `kernel`
+(array of weights) selects a weighted mean. For pixel (y, x) = (3, 3) (dashed box), 6 of
+9 samples are retained (thick outline): the pixel itself, its masked neighbor 80, and
+the NaN are excluded. The retained values 10, 10, 11, 11, 13, and 40 give the median 11
+and the mean 15.8: the unmasked outlier 40 raises the mean, but not the median. So mask
+every outlier, or use the median when some may stay unmasked. Unmasked pixels, the NaN
+included, are never written. A pixel with fewer than `min_count` retained samples
+(default 1) becomes NaN.
+
+```python
+from reducers.interpolate import fixpix
+x = np.array([1.0, 2.0, 99.0, 6.0, 5.0])
+bad = x == 99.0
+fixpix(x, mask=bad, method="median")[2]  # 4.0: default size=3 retains 2 and 6
+fixpix(x, mask=bad, method="mean", size=5)[2]  # 3.5 = (1 + 2 + 6 + 5) / 4
+w = [1, 3, 5, 3, 1]  # center weight 5 falls on the masked pixel: never used
+fixpix(x, mask=bad, kernel=w)[2]  # 3.75 = (1*1 + 3*2 + 3*6 + 1*5) / 8
+fixpix(x, mask=bad, method="median", min_count=3)[2]  # nan: 2 retained < 3
+```
+
+## Large holes
+
+![A 9 x 9 masked hole: linear repair fills it, and a 5 x 5 median leaves NaN where a window holds too few retained samples.](../images/fixpix/holes.png)
+
+The hole is synthetic: 81 pixels of the test image set to NaN and masked (dashed
+square). Each hole pixel lies in 9-pixel runs on both axes, and the default `priority`
+breaks the tie toward x, so linear repair fills each row between the unmasked pixels at
+the two ends of its run. The noise of these end pixels differs between rows, which
+gives the horizontal stripes. Median repair needs at least `min_count` retained samples
+in the window ([missing data](windows.qmd#missing-data)), or the pixel stays NaN (red).
+With `size=5`, the window of each of the inner 5 x 5 pixels lies entirely inside the
+hole, so it holds no retained sample. With `min_count=10` (arbitrary), the inner
+7 x 7 = 49 pixels stay NaN, because their windows hold at most 9 retained samples. The
+window never grows, and there is no fallback to linear repair.
+
+## Rules at a glance
+
+This table holds only the rules that the `fixpix` docstring does not state. $N$ is the
+number of pixels, $K$ the number of masked pixels, $d$ the number of array
+dimensions, and $V$ the number of [window elements](windows.qmd#window-shape-and-origin)
+(positions in the window). $T$ is the number of threads (in Rayon, the Rust thread
+pool).
+
+| Topic | Rule |
+|---|---|
+| `mask` | A masked array raises `TypeError`. |
+| `kernel` | At least one weight is positive. |
+| `min_count` | At most $V$ (mean repair: the number of positive weights). |
+| `copy` | Python or NumPy `bool`. |
+| Fully masked array | Linear: unchanged. Median and mean: NaN, unless `mode="constant"` with a finite `cval` supplies padded samples. |
+| Nonfinite or extreme values at run ends | Can give NaN or overflow $b - a$. Mask them to exclude them. |
+| Linear cost | $O(N + dK \log K)$ time, $O(K + d)$ extra memory beyond the output, at most $dK$ writes. Runs on one thread. |
+| Storage beyond the output | Median repair $O(K + Vd + T(V + d))$, mean repair $O(K + Vd + Td)$. |
+| Thread count | Does not change the output. |
+| Algorithm choice | No density or workload threshold changes any algorithm. |
+| Input copy and GIL (Python's global interpreter lock) | As in [memory and threads](windows.qmd#memory-and-threads). A non-contiguous or non-boolean mask adds one mask copy. |
+
+## Sparse repair measurements
+
+`benchmarks/ndfilters/benchmark_fixpix_sparse.py` first checks that all calls for one method give
+the same array, that no output shares memory with the input (except the `copy=False`
+case below), and that the input stays unchanged. It then times public calls (with
+copies and validation) in shuffled order. It ran on 2026-09-06 with release wheels
+built with Rust 1.84.0, on macOS 26.6 ARM64, CPython 3.13.11, and NumPy 2.5.2. Each
+time is per call: the median over 7 rounds of the mean of 5 calls, on a 512 x 512
+`float64` image with a 3 x 3 median window, rounded to two significant figures. Linear
+and median repair are different estimators, so the times compare cost only.
+
+| Bad pixels | Linear, copy (µs) | Linear, copy=False (µs) | Median, copy (µs) |
+|---:|---:|---:|---:|
+| 0 | 30 | 5.2 | 32 |
+| 1 | 40 | 39 | 45 |
+| 26 | 36 | 36 | 38 |
+| 262 | 43 | 49 | 57 |
+
+With no bad pixels, `copy=False` returns the input itself instead of a copy (5.2 µs).
+Otherwise it still returns a new array. At 262 bad pixels (0.1%), median repair took
+57 µs, and the same repair through `nanmedian_filter` on the whole image (masked pixels
+set to NaN) took 14 ms. The [benchmark commands](https://github.com/ysbach/reducers/blob/main/benchmarks/ndfilters/README.md) also time
+`float32` and 2048 x 2048 images. Speedups are not guaranteed.
+
+## Relationship to astroimred
+
+`fixpix` follows the
+[pixel module of astroimred](https://github.com/ysBach/astroimred/blob/fb70cae872406f907175e3b47d497ffe14b8c238/src/astroimred/imutil/pixels.py),
+whose [BSD 3-Clause notice](https://github.com/ysbach/reducers/blob/main/python/reducers/licenses/astroimred-BSD-3-Clause.txt)
+ships with reducers. For the default linear method, it aims to match
+`air.fixpix(array, mask, priority=priority, update_header=False, verbose=False).data`
+(with `import astroimred as air`). It does not read FITS files or handle CCDData
+metadata.

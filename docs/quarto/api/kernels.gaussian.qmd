@@ -1,0 +1,61 @@
+# kernels.gaussian { #reducers.ndfilters.kernels.gaussian }
+
+```python
+ndfilters.kernels.gaussian(
+    sigma,
+    *,
+    ndim=None,
+    rotation=None,
+    radius=None,
+    truncate=4.0,
+    oversample=1,
+    normalize=True,
+)
+```
+
+Return a sampled Gaussian kernel with optional rotated principal axes.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+<code>[**sigma**]{.parameter-name} [:]{.parameter-annotation-sep} [float or sequence of float]{.parameter-annotation}</code>
+
+:   Positive standard deviations in pixels along the principal axes (the symmetry axes of the profile). A scalar needs `ndim` unless `rotation` supplies it.
+
+<code>[**ndim**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Number of array axes. If omitted, the function infers it from a `sigma` sequence or `rotation`.
+
+<code>[**rotation**]{.parameter-name} [:]{.parameter-annotation-sep} [array-like]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Orthogonal matrix. Column ``p`` is the direction of principal axis ``p`` (the axis of ``sigma[p]``), with components in array-axis order. The function checks orthogonality with `numpy.allclose` to allow floating-point round-off. Without a matrix, principal axes align with array axes.
+
+<code>[**radius**]{.parameter-name} [:]{.parameter-annotation-sep} [int or sequence of int]{.parameter-annotation}[, default =]{.parameter-default-sep} [None]{.parameter-default}</code>
+
+:   Nonnegative kernel radius per array axis. The kernel has ``2 * radius + 1`` pixels per axis. By default the radius on array axis ``i`` is ``ceil(truncate * sqrt(Sigma[i, i]))``, where the covariance matrix is ``Sigma = rotation @ diag(sigma**2) @ rotation.T``.
+
+<code>[**truncate**]{.parameter-name} [:]{.parameter-annotation-sep} [float]{.parameter-annotation}[, default =]{.parameter-default-sep} [4.0]{.parameter-default}</code>
+
+:   Nonnegative kernel radius in units of ``sqrt(Sigma[i, i])``, the standard deviation along array axis ``i``. Used only when `radius` is `None`.
+
+<code>[**oversample**]{.parameter-name} [:]{.parameter-annotation-sep} [int]{.parameter-annotation}[, default =]{.parameter-default-sep} [1]{.parameter-default}</code>
+
+:   Oversampling factor: the number of subpixels per axis. The function splits each pixel into ``oversample**ndim`` equal subpixels and averages the profile at their centers.
+
+<code>[**normalize**]{.parameter-name} [:]{.parameter-annotation-sep} [bool]{.parameter-annotation}[, default =]{.parameter-default-sep} [True]{.parameter-default}</code>
+
+:   Divide the sampled profile by its sum.
+
+## Returns {.doc-section .doc-section-returns}
+
+<code>[]{.parameter-name} [:]{.parameter-annotation-sep} [numpy.ndarray]{.parameter-annotation}</code>
+
+:   C-contiguous `float64` weights with an odd length on each axis.
+
+## Notes {.doc-section .doc-section-notes}
+
+`gaussian_filter` picks its radius as ``floor(truncate * sigma + 0.5)``,
+as `scipy.ndimage.gaussian_filter` does, so the default lengths can
+differ. For ``sigma=1.1``, this kernel has 11 elements per axis and the
+`gaussian_filter` kernel has 9, so `convolve` with this kernel does not
+equal `gaussian_filter`. With the same `radius` and ``oversample=1``,
+they agree up to rounding.

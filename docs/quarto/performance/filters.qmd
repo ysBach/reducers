@@ -1,0 +1,307 @@
+---
+title: "Filter benchmarks"
+---
+
+reducers median and mean filters take a `method` argument. The default,
+`direct`, computes each window independently. The `sortnet` median method is
+faster than SciPy for most measured median filters, but the Astro-SCRAPPY
+package is much faster for 3×3 medians. The exact `boxcar` mean method is
+slower than SciPy's floating-point uniform (moving-mean) filter. No method is
+fastest for every input.
+
+## Median filters
+
+Times below are median wall times (elapsed clock times) in milliseconds,
+rounded to two significant figures. Inputs are finite 256×256 arrays, with one
+reducers worker thread and `mode="reflect"`. Each measurement includes the
+complete Python call: validation, input copy, allocation, and filtering.
+
+| Input and window | reducers `direct` (ms) | reducers `sortnet` (ms) | SciPy (ms) | Astro-SCRAPPY (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| float32, 3×3 | 4.1 | 0.58 | 5.2 | 0.042 |
+| float32, 5×5 | 8.8 | 1.7 | 16 | 12 |
+| float32, 7×7 | 12 | 4.2 | 28 | 25 |
+| float64, 31×31 | 150 | 290 | 470 | — |
+
+`sortnet` compares groups of samples in parallel using an exact selection
+network (a fixed sequence of compare-and-swap steps). With one worker, it beats
+SciPy in 15 of the 18 median cases measured across 1-D, 2-D, and 3-D inputs.
+It is not always the best reducers method.
+Direct selection is faster for the 31×31 float64 case above.
+The default is `method="direct"`.
+reducers does not choose a method based on these timings.
+
+Astro-SCRAPPY is about 14× faster than `sortnet` for the 3×3 case.
+Its exact median functions accept float32, so the table has no float64
+comparison. It also copies border pixels, whereas reducers filters them.
+The benchmark checks bitwise equality on the matching interior.
+The full-image operations therefore differ.
+
+These exact-median comparisons exclude Astro-SCRAPPY's approximate row/column median.
+
+## Large-window medians
+
+The `histogram` median method was faster than `direct` and SciPy at every
+measured window with one worker. It was faster than `sortnet` from 7×7 upward
+with one worker, and from 7×7 (float64) or 11×11 (float32) with 14 workers.
+These timings are provisional: other builds and tests loaded the machine during
+the run.
+
+Times are median wall times in milliseconds of complete Python calls on
+finite inputs with `mode="reflect"`, rounded to two significant figures.
+"—" means the method was skipped: its predicted call time exceeded 30 s.
+
+4096×4096, one worker:
+
+| Window | `histogram` float32 | `histogram` float64 | `direct` float32 | `sortnet` float32 | SciPy float32 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3×3 | 770 | 810 | 1,000 | 120 | 1,300 |
+| 7×7 | 1,000 | 970 | 3,100 | 1,100 | 8,800 |
+| 11×11 | 1,200 | 1,300 | 5,500 | 3,300 | 20,000 |
+| 21×21 | 1,900 | 1,700 | 14,000 | 15,000 | — |
+| 31×31 | 2,900 | 2,200 | — | — | — |
+| 51×51 | 4,000 | 3,800 | — | — | — |
+| 101×101 | 5,400 | 4,700 | — | — | — |
+| 201×201 | 8,700 | 8,400 | — | — | — |
+
+4096×4096, 14 workers (SciPy uses one thread):
+
+| Window | `histogram` float32 | `histogram` float64 | `direct` float32 | `sortnet` float32 | SciPy float32 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3×3 | 210 | 140 | 170 | 19 | 1,300 |
+| 7×7 | 210 | 150 | 410 | 120 | 8,100 |
+| 11×11 | 260 | 170 | 700 | 400 | 18,000 |
+| 21×21 | 340 | 250 | 2,000 | 2,200 | — |
+| 31×31 | 450 | 300 | 4,000 | 7,100 | — |
+| 51×51 | 750 | 450 | 15,000 | 43,000 | — |
+| 101×101 | 1,100 | 840 | — | — | — |
+| 201×201 | 1,600 | 1,500 | — | — | — |
+
+1024×1024, one worker:
+
+| Window | `histogram` float32 | `histogram` float64 | `direct` float32 | `sortnet` float32 | SciPy float32 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3×3 | 49 | 52 | 65 | 7.1 | 81 |
+| 7×7 | 59 | 62 | 190 | 60 | 500 |
+| 11×11 | 73 | 73 | 340 | 200 | 1,100 |
+| 31×31 | 180 | 140 | 1,900 | 3,000 | 7,600 |
+| 51×51 | 240 | 220* | 5,000 | 12,000 | 22,000 |
+| 101×101 | 360 | 280 | 21,000 | — | — |
+| 201×201 | 560 | 520 | — | — | — |
+
+\* The main run gave 390 ms for this cell. Nine later calls at load average 3.9
+(the mean number of processes running or waiting) gave a median of 220 ms. Nine
+calls at 3×3 in that recheck gave 47 ms for `histogram` and 63 ms for `direct`
+(float32), as in the table.
+
+Smallest window from which `histogram` was faster at every larger measured
+window:
+
+| Comparison | 1 worker | 14 workers |
+| --- | --- | --- |
+| vs `direct` | 3×3 in all four cases | 3×3, except 5×5 for 4096² float32 |
+| vs `sortnet` | 7×7 in all four cases | 7×7 for float64, 11×11 for float32 |
+| vs SciPy | 3×3 in all four cases | 3×3 in all four cases |
+
+With one worker on 1024² float32, `histogram` and `sortnet` took 59 and
+60 ms at 7×7. That difference is smaller than the run-to-run variation under
+this load. reducers does not choose a method from these timings. The default
+stays `method="direct"`.
+
+From 21×21 to 201×201 the `histogram` time grew by 4.5× (float32, one
+worker), while the window area grew by 92×. For a `k × k` window each output
+updates `2k` histogram entries. Each block of outputs also needs one sort (see
+[window rules](../tutorials/windows.qmd)). With 14 workers, 4096² took 5.5×
+(float32) and 5.4× (float64) less time than one worker at 201×201.
+The load average was 9 to 49 during the 14-worker run, so this
+scaling is a lower bound for an idle machine, not a measurement of one.
+
+Before timing, every case checked that `direct` and `sortnet` equal
+`histogram` bitwise, and that SciPy equals it on odd windows. Where `direct`
+was skipped, a 256×256 input checked `histogram` against `direct` at the
+same window. All checks passed. The run used 12 window sizes from 3 to 201,
+both dtypes, and three timed calls per method. Calls longer than 10 s kept
+one sample. It used the software versions in
+[measurement setup](#measurement-setup), measured on 12 November 2026. Two
+conditions differ from that setup. Each method's calls ran back to back,
+without rotating the order between methods. Other builds and tests ran
+during timing: the one-minute load average was 3.8 to 22 during the
+one-worker run.
+
+## Boxcar means
+
+The [median-filter](#median-filters) run also measured rectangular mean
+filters on finite float64 arrays. `separable` averages one axis at a time:
+
+| Window | reducers `direct` (ms) | reducers `separable` (ms) | reducers `boxcar` (ms) | SciPy (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 15×15 | 16 | 6.9 | 3.2 | 0.33 |
+| 31×31 | 91 | 14 | 3.5 | 0.39 |
+| 63×63 | 540 | 29 | 3.6 | 0.37 |
+
+`boxcar` reuses sums as the window moves, so large windows cost much less than
+repeatedly visiting every sample. It is about 8× faster than `separable` in
+the 63×63 case, but about 10× slower than SciPy. SciPy is faster in all 12
+measured boxcar cases.
+
+### Why is boxcar slower than SciPy?
+
+Both algorithms use running sums. Neither uses an FFT (fast Fourier transform).
+Their arithmetic and memory costs differ:
+
+- [SciPy's uniform filter](https://github.com/scipy/scipy/blob/v1.18.1/scipy/ndimage/src/ni_filters.c#L311)
+  keeps a floating-point sum along each line. Moving the window takes one
+  subtraction, one addition, and a division for the output.
+- [reducers boxcar](https://github.com/ysbach/reducers/blob/main/src/ndfilters/boxcar.rs) stores each sum exactly in multiple
+  integer words. Window updates propagate carries and maintain separate
+  counts for finite values, NaNs, and positive and negative infinity.
+- Intermediate state occupies two full-image sum buffers and two count buffers.
+  After processing all axes, reducers divides each exact sum and rounds once
+  to the output dtype.
+
+That extra work stops rounding errors from building up as the window moves,
+and keeps invalid values local to their windows. The last bits can differ from
+both SciPy's running sum and reducers' compensated `direct` mean (a compensated
+sum carries the rounding error of each addition forward). The boxcar tests check
+results against exact rational arithmetic, not just agreement with another
+library.
+
+The code does more arithmetic and moves more data than SciPy. The timings
+do not isolate how much each adds to runtime.
+They do not prove that the current gap is unavoidable.
+The implementation still needs work to compete with
+SciPy. With four reducers workers, the 63×63 case takes 1.2 ms, compared with
+0.37 ms for SciPy in that run.
+
+## Variance propagation
+
+`convolve_variance` and `nanconvolve_variance` compute the value and its
+variance in one pass. Astropy needs one `astropy.convolution.convolve` call per
+sum. The raw sum needs two: data with the weights $w$, and variance $v$ with
+$w^2$. The NaN-omitting mean needs three: data with NaN interpolation,
+$\sum w^2 v$, and $\sum w$ over valid pixels. Astropy 8.0.2 runs one thread
+(its source sets `n_threads = 1`).
+
+Times are median wall times in seconds for float64 images, rounded to two
+significant figures, with five repetitions (three for one reducers thread).
+They were measured on 12 November 2026 on an Apple M4 Pro (10 performance
+and 4 efficiency cores), with the software listed under the measurement setup.
+Boundaries are `mode="constant"` with `cval=0.0` (raw sum) or `cval=np.nan`
+(mean), and Astropy `boundary="fill"` with the same fill value. The mean
+case has 10% NaN pixels. The Gaussian kernel has a full width at half maximum
+(FWHM) of 3 px on 13×13 pixels. The Moffat kernel has FWHM 4 px and power-law
+exponent β = 2.5 on 25×25 pixels. Before timing, each output agreed with
+Astropy to within 4e-15 of the array's largest magnitude.
+
+| Image | Kernel | Case | reducers, 14 threads | reducers, 1 thread | Astropy |
+| --- | --- | --- | ---: | ---: | ---: |
+| 2048² | Gaussian 13×13 | Raw sum | 0.34 | 2.8 | 0.52 |
+| 2048² | Gaussian 13×13 | NaN mean | 0.43 | 3.8 | 1.3 |
+| 2048² | Moffat 25×25 | Raw sum | 1.6 | 10 | 2.6 |
+| 2048² | Moffat 25×25 | NaN mean | 2.1 | 14 | 6.1 |
+| 4096² | Gaussian 13×13 | Raw sum | 1.4 | 11 | 2.2 |
+| 4096² | Gaussian 13×13 | NaN mean | 2.1 | 16 | 5.3 |
+| 4096² | Moffat 25×25 | Raw sum | 6.0 | 41 | 10 |
+| 4096² | Moffat 25×25 | NaN mean | 7.0 | 63 | 25 |
+
+With 14 threads, reducers is 1.5× to 3.6× faster than the repeated Astropy
+calls. With one thread it is 2.2× to 5.3× slower. Per window element (one
+kernel weight), its compensated sum with overflow checks costs about 4 ns for
+the raw sum with variance. Each Astropy pass costs about 0.4 ns.
+A second
+Astropy run of the largest case took 38 s instead of 25 s, so the machine
+load varied. Other sessions shared the machine during these runs.
+
+Adding the variance code left the source of the existing convolution
+code unchanged. Two release wheels, built the same way before and after the
+change, were timed with alternating calls on 1024² (one thread) and 2048²
+(14 threads) images. With one thread, the current/previous ratios of the
+median times for `convolve` and `nanconvolve` with both kernels were 0.990 to
+0.999. With 14 threads they were 0.956 to 1.036, within the run-to-run spread.
+
+## Measurement setup
+
+The median-filter and boxcar measurements date from 12 October 2026. The
+environment used macOS 26.6 ARM64, Python 3.13.11, NumPy 2.5.2, SciPy 1.18.1,
+and Astro-SCRAPPY 1.3.0. The reducers extension used a release build with
+Rust 1.96.0.
+
+The full matrix has 30 cases covering float32 and float64 in 1-D, 2-D, and
+3-D. Each case includes seven repetitions.
+The benchmark rotates timing order between implementations.
+No builds, tests, or profilers ran during timing.
+`RAYON_NUM_THREADS` controls reducers workers. OpenMP thread counts were
+requested for Astro-SCRAPPY, but the number of threads it actually used is
+unknown.
+
+The benchmark checks finite-input means within numerical tolerances before timing.
+Separate tests cover exact rounding, NaNs, infinities, and extreme values.
+These timings do not establish performance for every layout, boundary mode,
+or invalid-value policy. No matched IRAF speed measurement is available.
+
+See [pixel-repair timings](../guides/fixpix.qmd) for `fixpix`, and the
+[benchmark instructions](https://github.com/ysbach/reducers/blob/main/benchmarks/ndfilters/README.md) to reproduce the runs.
+Generated JSON reports stay local. They contain raw samples, validation
+errors, source hashes, and environment details.
+
+## Mesh background
+
+The independent Rust interpolator was timed on 20 November 2026 on macOS
+ARM64 with Rust 1.84.0, a release build, 64×64 meshes and 2048×2048 images.
+Times are median milliseconds for seven complete calls after one warmup,
+including estimation and production of both full-resolution maps.
+
+| Input | Natural spline, 1 worker | Natural spline, 14 workers | sep-compatible, 1 worker | sep-compatible, 14 workers | sep 1.4.1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| float32 | 83.0 | 9.5 | 79.3 | 9.6 | 49.5–50.4 |
+| float64 | 84.7 | 10.3 | 83.4 | 10.1 | 51.0–51.7 |
+
+The sep column gives its two single-thread medians measured alongside the
+two reducers worker counts. The input generator and pre-timing numerical
+checks are in [the benchmark](https://github.com/ysbach/reducers/blob/main/benchmarks/ndfilters/benchmark_background.py).
+
+### Earlier measurements
+
+These measurements used the previous 2-D sep-compatible interpolator.
+With one worker, `mesh_background` was about 1.5× slower than sep and about
+4× faster than photutils. With 14 workers it was about 4× faster than sep.
+
+Times are median wall times in milliseconds over 7 calls, after one warmup.
+Each call returns the full-resolution background and RMS (noise) maps:
+`mesh_background`, sep `Background` plus `back()` and `rms()`, and photutils
+`photutils.background.Background2D` plus `background` and `background_rms`. Inputs are square images
+of sky plus gradient, Gaussian noise of standard deviation 5 (data units), and
+2000 point sources. Meshes (grid cells that each give one background estimate)
+are 64×64 pixels. The median filter across meshes spans 3×3 meshes.
+
+| Input | reducers, 1 worker | reducers, 14 workers | sep | photutils, 1 thread | photutils, 14 threads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2048², float32 | 85 | 12 | 55 | 340 | 69 |
+| 2048², float64 | 86 | 12 | 56 | 380 | 79 |
+| 4096², float32 | 340 | 52 | 220 | 1300 | 220 |
+| 4096², float64 | 360 | 52 | 230 | 1500 | 300 |
+
+The reducers columns use `interpolation="sextractor"`. The
+photutils rule set (`estimator="sigma_clip"`, inverse-distance-weighted fill
+`fill="idw"`, and `filter_edge="truncate"`) takes 5–25% less time. sep is
+single-threaded.
+
+Before timing, the script checks agreement on every input:
+
+- sep: full maps differ by at most 0.047 (background) and 0.024 (RMS). The
+  limit is 0.051, about 4 histogram bins of sep (see
+  [the guide](../guides/background.qmd#parity)).
+- photutils: mesh background and RMS agree to 1.1e-14 relative for float64
+  and 9.4e-8 for float32, where photutils rounds meshes to float32. Full maps
+  differ by at most 0.27 because the interpolators differ.
+
+A single-worker timing of the Rust estimate step on a 4096² image (without
+the Python call and maps) took about 250 ms. Copying and sorting the
+samples of each mesh took about 160 ms of that. The sort gives exact sample
+statistics. sep fills a histogram in one pass instead.
+
+These measurements are from 12 November 2026 on macOS 26.6 ARM64 (14 cores),
+Python 3.13.11, NumPy 2.5.2, sep 1.4.1, and photutils 3.1.1. Other build
+processes ran at the same time (load average 8 to 13), so the timings are
+noisy. Repeat them on an idle machine before you rely on small ratios. See
+[the benchmark instructions](https://github.com/ysbach/reducers/blob/main/benchmarks/ndfilters/README.md) to reproduce the runs.

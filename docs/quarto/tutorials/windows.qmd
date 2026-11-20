@@ -1,0 +1,169 @@
+---
+title: "Windows, edges, and missing data"
+---
+
+A filter computes each output sample from the input samples inside a window around
+it. The pages on [statistics](statistics.qmd), [linear filters](linear.qmd),
+[background](background.qmd), and [bad pixels](fixpix.qmd) use the window rules on this
+page. All tutorial pages use two synthetic arrays. The "test signal" is a 1-D array of
+201 samples with noise, four outlier samples, and NaN at indices 120-125. The "test
+image" is a 128 x 128 array with stars on a smooth background, noise, cosmic-ray hits,
+and NaN pixels.
+
+![Three 15-sample windows on the test signal: at the edge, in the interior, and over the NaN gap.](../images/windows/overview.png)
+
+Each black dot is one `nanmedian_filter` output, computed from the 15 samples (an
+arbitrary window length) in the gray band. At index 0, the window reads 7 padded
+samples before the array start (vertical line). The default boundary mode, `reflect`,
+makes them by mirroring the array (open circles). Over the gap, `median_filter`
+returns NaN and `nanmedian_filter` uses the valid samples.
+
+The rules on this page describe `median_filter`, `mean_filter`, `min_filter`,
+`max_filter`, `var_filter`, `std_filter`, their `nan` versions (for example
+`nanmedian_filter`), which omit NaN, and `rank_filter`. Snippets assume
+`import numpy as np` and `import reducers.ndfilters as ndf`.
+
+## Window shape and origin
+
+![Input pixels that the center output pixel reads, for four window definitions. The ring footprint holds the pixels whose centers lie 2 to 3 pixels (radius_in to radius_out) from the center pixel.](../images/windows/window_shape.png)
+
+Light-blue cells are the input pixels that the output pixel (black square) reads.
+`size` gives a box with that many pixels per axis. `footprint` gives the nonzero
+entries of an array, here from `ndf.kernels.ring`. `origin` shifts the window, per axis
+in array order: `(0, 1)` is 0 along y and 1 along x. Each position in the window is a
+window element. $V$ is the number of window elements.
+
+On an axis with window length $m$ and origin $o$ (integers), window element
+$k = 0, \dots, m-1$ of output index $i$ reads input index $j = i + k - c$. The center
+index $c = \lfloor m/2 \rfloor + o$ must satisfy $0 \le c \le m-1$ (else `ValueError`).
+An even $m$ therefore puts the extra window element on the lower-index side, and a
+positive $o$ moves the window toward lower indices, as in `scipy.ndimage`. `convolve`,
+`nanconvolve`, `convolve_variance`, `nanconvolve_variance`, and `grey_dilation` mirror
+the window, so a positive origin moves it toward higher indices, as in SciPy
+([linear](linear.qmd#convolve-and-correlate)).
+
+```python
+x = np.arange(9.0)  # each value is its index, so min..max is the index range
+for size, origin in [(3, 0), (4, 0), (4, -1), (3, 1)]:
+    low = ndf.min_filter(x, size=size, origin=origin)[4]
+    high = ndf.max_filter(x, size=size, origin=origin)[4]
+    print(f"size={size} origin={origin}: {low:g}..{high:g}")  # window of output 4
+# size=3 origin=0: 3..5
+# size=4 origin=0: 2..5
+# size=4 origin=-1: 3..6
+# size=3 origin=1: 2..4
+```
+
+## Boundary modes
+
+![The array [1, 2, 3, 4, 5, 6, 7] with four padded samples per side in each boundary mode.](../images/windows/boundary_modes.png)
+
+A window near an edge reads indices outside the array, and `mode` sets these padded
+samples (pale cells beyond the black edge lines) with the names and index mapping of
+`scipy.ndimage`. `reflect` mirrors about the array edge, so the edge sample appears
+twice (`2 1 | 1 2`, where `|` is the edge). `mirror` mirrors about the edge sample, so
+it appears once (`3 2 | 1 2`). `nearest` copies the edge sample, `wrap` continues from
+the opposite edge, and `constant` inserts `cval`.
+
+![mean_filter of row 120 of the test image in each mode: the curves differ only near the edges.](../images/windows/boundary_edge.png)
+
+For odd $m$ and $o = 0$, the mode changes only the $\lfloor m/2 \rfloor$ outputs next
+to each edge (gray). With `mode="constant"`, the default `cval=0` pulls the left edge
+from about 10 to 5.5, because 7 of the 15 samples are 0. Padded samples enter the
+statistic like other samples. With a `nan` filter, `mode="constant",
+cval=np.nan` therefore limits edge windows to samples inside the array.
+
+```python
+x = np.array([10.0, 15.0, 20.0, 25.0, 30.0])
+for mode in ["reflect", "mirror", "nearest", "wrap", "constant"]:
+    print(mode, ndf.mean_filter(x, size=5, mode=mode)[0])
+# reflect 14.0   (mean of 15 10 | 10 15 20)
+# mirror 16.0    (20 15 | 10 15 20)
+# nearest 13.0   (10 10 | 10 15 20)
+# wrap 20.0      (25 30 | 10 15 20)
+# constant 9.0   ( 0  0 | 10 15 20)
+print(ndf.nanmean_filter(x, size=5, mode="constant", cval=np.nan)[0])
+# 15.0 (mean of 10 15 20: the NaN padding is omitted)
+```
+
+## Missing data
+
+![median_filter and nanmedian_filter across the 6-sample NaN gap, and where each output is NaN.](../images/windows/missing_signal.png)
+
+A plain filter (no `nan` prefix) returns NaN for every window that contains a NaN.
+For $m = 15$, the 6-sample gap grows by $\lfloor m/2 \rfloor = 7$ outputs on each
+side, to 20 NaN outputs. A `nan` filter first omits NaN, then infinities if
+`ignore_inf=True`. The $n$ samples that remain are the retained samples. If $n$ is
+less than `min_count`, the output is NaN, with no warning. With `min_count=10`
+(arbitrary), the 10 windows that hold the whole gap have $n = 15 - 6 = 9$, so they
+return NaN.
+
+![A 48 x 48 crop of the test image after median_filter and nanmedian_filter (NaN in red).](../images/windows/missing_image.png)
+
+With `size=5`, `median_filter` widens the NaN column to 5 pixels and one NaN pixel to
+a 5 x 5 block. `nanmedian_filter` fills both. The two white pixels in the data are
+cosmic-ray hits. They are valid samples for both filters, but one outlier among the 25
+samples of a window barely changes the median, so both filters remove them. Set a bad
+pixel to NaN first if it must not count at all. Retained infinities enter the
+statistic ([statistics](statistics.qmd#rules-at-a-glance)).
+
+```python
+x = np.array([1.0, 2.0, np.nan, 4.0, np.inf, 6.0, 7.0])
+# The window of output 3 holds [nan, 4, inf].
+ndf.median_filter(x, size=3)  # [ 1. nan nan nan  6.  7.  7.]
+ndf.nanmedian_filter(x, size=3)  # [1.  1.5 3.  inf 6.  7.  7. ]
+ndf.nanmedian_filter(x, size=3, ignore_inf=True)  # [1.  1.5 3.  4.  5.  6.5 7. ]
+ndf.nanmedian_filter(x, size=3, ignore_inf=True, min_count=2)
+# [1.  1.5 3.  nan 5.  6.5 7. ]
+```
+
+An even $n$ gives the midpoint of the two middle values: 1.5 at output 1, and inf at
+output 3 (from 4 and inf). With `ignore_inf=True`, output 3 keeps only 4, so
+`min_count=2` gives NaN.
+
+## Rules at a glance
+
+The parameter docstrings state defaults and types. This table adds the other rules.
+
+| Item | Rule |
+|---|---|
+| `size` | Positive integer, or a list or tuple in array axis order (`(y, x)` for an image). `bool` and NumPy arrays raise `TypeError`. Even sizes and sizes longer than the axis are allowed. Size 1 takes no neighbors on that axis. The default `3` is an reducers convention: SciPy has no default. |
+| `footprint` | Boolean or real dtype, finite, at least one nonzero entry. |
+| `origin` | $0 \le c \le m-1$, else `ValueError`. A positive origin moves the window toward lower indices, or toward higher indices in `convolve` and the other mirrored-window functions above. |
+| `mode` | Case-sensitive. SciPy's `grid-*` aliases raise `ValueError`. |
+| `cval` | Real scalar, not `bool`, checked even when unused. Default `0.0`, as in SciPy. |
+| `ignore_inf` | Python or NumPy `bool`. Default `False` (reducers convention). |
+| `min_count` | Integer, not `bool`, from 1 to $V$. Padded samples count toward it. Default `1` (reducers convention). |
+| Median | IEEE total order (`-0.0` before `+0.0`). An even $n$ gives the midpoint of the middle values $a \le b$, computed in `float64` and cast once to the input dtype: $(a + b)/2$ for finite values of opposite sign, $a + (b - a)/2$ for the same sign. Equal infinities give that infinity. Opposite infinities give NaN. A finite value with an infinity gives the infinity. `-0.0` with `+0.0` gives `+0.0`. |
+| SciPy | Same window geometry and modes as `scipy.ndimage`. Not a drop-in replacement: the NaN policy and the even-$n$ median differ, and there is no `axes` argument. |
+
+### Input contract
+
+Each filter accepts an aligned, native-endian `float32` or `float64` array with at
+least one axis, and returns a new array.
+
+| Input | Result |
+|---|---|
+| List or other array-like | Converted with `np.asarray` first. A list of integers fails. |
+| Other dtype, non-native byte order, or masked array | `TypeError`, with no automatic cast |
+| 0-d or unaligned array | `ValueError` |
+| View that is not C-contiguous (such as `x[::2]`), or `ndarray` subclass | Copied first. The output is a plain `ndarray`. |
+| Zero-length axis | Arguments validated, new empty array returned |
+
+### Memory and threads
+
+| Topic | Rule |
+|---|---|
+| Input copy | Every call copies the input (plus any layout copy above), then releases the GIL (Python's global interpreter lock). Later changes to the input do not affect the result. Do not change the input from another thread during the copy. |
+| Working memory | Input copy, output, $O(Vd)$ window-element offsets, and $O(T(V + d))$ extra working memory, for $d$ array dimensions and $T$ threads. Separable methods add intermediate arrays. |
+| Thread pool | The global pool of Rayon, the Rust thread library. Set `RAYON_NUM_THREADS` before the first call that starts it. Import does not start it. Other Rayon code can start it first. |
+| `get_num_threads()` | Starts the pool if needed. |
+| Determinism | Output bits do not depend on $T$. |
+
+```python
+import os
+import reducers as rd
+
+os.environ["RAYON_NUM_THREADS"] = "4"  # before the first call that starts the pool
+rd.get_num_threads()  # 4
+```
