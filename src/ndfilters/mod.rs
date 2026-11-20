@@ -5,14 +5,16 @@
 //! explicit shape. Geometry and boundary modes follow `scipy.ndimage`.
 //!
 //! - Window statistics: [`WindowFilter`], [`window_filter`].
-//! - Robust statistics (percentile, MAD, mode, biweight, sigma clipping):
+//! - Robust statistics (percentile, MAD, mode, sigma clipping, and the
+//!   biweight, Tukey's robust estimate of location and scale):
 //!   [`RobustFilter`].
 //! - Linear filters: [`Convolution`], [`separable_smooth`].
 //! - Savitzky-Golay polynomial fits that skip missing samples:
 //!   [`SavitzkyGolay`].
 //! - Per-pixel window sizes: [`variable_mean`] with [`VariableWindow`].
 //! - Noise propagation: [`Convolution::apply_with_variance`],
-//!   [`MatchedFilter`].
+//!   [`MatchedFilter`] (correlation with a source template that gives
+//!   amplitude, variance, and S/N maps).
 //! - Mesh background and RMS maps: [`MeshBackground`].
 //! - Mask-directed repair: [`fixpix_linear`], [`fixpix_median`],
 //!   [`fixpix_mean`].

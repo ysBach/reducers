@@ -17,11 +17,11 @@ use crate::ndfilters::reduction::InvalidPolicy;
 /// Per-pixel rectangular window sizes and boundary modes for
 /// [`variable_mean`].
 ///
-/// Each output pixel has its own window size along each axis. A window of
-/// size `s` on an axis covers input indices `center - s / 2` through
-/// `center - s / 2 + s - 1` (integer division), as `scipy.ndimage` places a
-/// window of size `s` with origin `0`. Odd sizes are centered. Even sizes
-/// extend one index further toward lower indices.
+/// Each output pixel has its own window size along each axis. For the
+/// output pixel at index `i` on an axis, a window of size `s` covers input
+/// indices `i - s / 2` through `i - s / 2 + s - 1` (integer division), as
+/// `scipy.ndimage` places a window of size `s` with origin `0`. Odd sizes
+/// are centered. Even sizes extend one index further toward lower indices.
 ///
 /// The default boundary mode is [`BoundaryMode::Reflect`] on every axis.
 ///
@@ -94,19 +94,23 @@ impl VariableWindow {
 ///
 /// `input` is C-ordered with shape `shape`. Output pixel `i` averages the
 /// window that `window` assigns to `i`, read through the boundary modes.
-/// Each boundary repetition and each `cval` sample counts as one sample,
-/// as in [`Reduction::Mean`](crate::ndfilters::Reduction::Mean). Infinite samples follow
+/// Each sample that a boundary mode supplies outside the array (a repeated
+/// input value or `cval`) counts as one sample, as in
+/// [`Reduction::Mean`](crate::ndfilters::Reduction::Mean). Infinite samples follow
 /// the same rules as `Reduction::Mean`. With [`InvalidPolicy::Omit`], a
 /// window with fewer than `min_count` retained samples gives NaN, including a
 /// window smaller than `min_count`.
 ///
 /// # Accuracy
 ///
-/// The function sums in `f64` with summed-area tables. The tables are built
-/// with one compensated prefix pass per axis, and each pass rounds its
-/// entries to `f64`. A window sum subtracts table entries, so its absolute
-/// error grows with the magnitude of the prefix sums, not with the window
-/// sum. Derived first-order bound: the absolute error of a window sum is at
+/// The function sums in `f64` with summed-area tables (integral images).
+/// Each table entry holds the sum of all inputs whose coordinates are all
+/// below the entry's index. The tables are built with one compensated prefix
+/// sum (cumulative sum) pass per axis. The compensation carries a correction
+/// term for rounding error, and each pass rounds its entries to `f64`. A
+/// window sum subtracts table entries, so its absolute error grows with the
+/// magnitude of the prefix sums, not with the window sum. Derived
+/// first-order bound: the absolute error of a window sum is at
 /// most about `2^-53 * K * ndim * A`. Here `K` is the number of table entries
 /// combined (`2^ndim` for a window inside the array) and `A` is the sum of
 /// `|input|` over the whole array. One huge finite value, such as a `1e30`
@@ -126,13 +130,13 @@ impl VariableWindow {
 ///
 /// # Errors
 ///
-/// - [`Error::LengthMismatch`]: `input.len()` or the size map length does not
-///   match `shape`.
+/// - [`Error::LengthMismatch`]: `input.len()` or the number of window sizes
+///   does not match `shape`.
 /// - [`Error::InvalidConfiguration`]: rank zero, a zero window size, a mode
 ///   count other than the rank, `min_count == 0`, or a finite input whose
 ///   absolute sum overflows `f64`.
-/// - [`Error::Overflow`]: a window volume or the table size overflows
-///   `usize`.
+/// - [`Error::Overflow`]: the element count of a window or the table size
+///   overflows `usize`.
 /// - [`Error::Memory`]: a table allocation failed.
 ///
 /// # Examples
@@ -591,7 +595,7 @@ struct Query<'a> {
     len: usize,
 }
 
-/// Per-chunk scratch space for [`Query::pixel`].
+/// Per-chunk working buffers for [`Query::pixel`].
 struct Scratch {
     coordinates: Vec<usize>,
     choice: Vec<usize>,

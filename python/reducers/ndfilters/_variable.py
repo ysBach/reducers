@@ -45,7 +45,9 @@ def _window_sizes(
     if radius is None:
         return np.ascontiguousarray(entries, dtype=np.uint64), per_axis
     if entries.size and int(entries.max()) > (_SIZE_MAX - 1) // 2:
-        raise OverflowError("radius exceeds the native index range")
+        raise OverflowError(
+            "radius is too large: 2 * radius + 1 exceeds the uint64 range"
+        )
     sizes = np.ascontiguousarray(entries, dtype=np.uint64)
     return sizes * np.uint64(2) + np.uint64(1), per_axis
 
@@ -70,7 +72,7 @@ def _variable_mean(
     if count < 1:
         raise ValueError("min_count must be at least 1")
     if count > _SIZE_MAX:
-        raise OverflowError("min_count exceeds the native index range")
+        raise OverflowError("min_count exceeds the uint64 range")
     if not value.flags.c_contiguous or type(value) is not np.ndarray:
         value = np.require(value, dtype=value.dtype, requirements=("C", "A", "O", "W"))
     return _core.variable_mean(
@@ -98,25 +100,29 @@ def variable_mean_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : array-like of int, optional
         Window size per pixel. Shape ``array.shape`` uses one size on every
         axis. Shape ``(array.ndim, *array.shape)`` gives one size per axis:
         ``size[a]`` is the map for axis ``a``. Entries must be positive.
-        Pixel ``i`` averages input indices ``i - s // 2`` through
-        ``i - s // 2 + s - 1`` on each axis, as `mean_filter` places a
-        window of size ``s`` with ``origin=0``. Pass `size` or `radius`, not
+        Pixel ``i`` with window size ``s`` averages input indices
+        ``i - s // 2`` through ``i - s // 2 + s - 1`` on each axis, as
+        `mean_filter` does with ``origin=0``. Pass `size` or `radius`, not
         both.
     radius : array-like of int, optional
         Window half-width per pixel, with the same shapes as `size`. A radius
         ``r`` gives the centered window size ``2 * r + 1``. Entries must be
         nonnegative.
-    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+    mode : str or tuple of str, optional
+        Boundary mode per axis: `'reflect'`, `'constant'`, `'nearest'`,
+        `'mirror'`, or `'wrap'`, as in `median_filter`. A scalar broadcasts to
+        every axis. Default is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
@@ -126,15 +132,19 @@ def variable_mean_filter(
 
     Notes
     -----
-    Size maps must have an integer dtype. Round or clip floating-point maps
-    before the call. Windows can exceed the axis length. Boundary repetitions
-    and `cval` count as separate samples.
+    `size` and `radius` must have an integer dtype. Round or clip
+    floating-point values before the call. Windows can exceed the axis length.
+    Padded samples enter the mean like other samples, so a value that the
+    boundary mode copies twice counts twice.
 
     The filter sums in float64 with summed-area tables (integral images), so
-    the cost per pixel does not depend on the window size. The tables are
-    built with one compensated prefix pass per axis, rounded to float64. A
-    window sum subtracts table entries, so its absolute error scales with the
-    prefix sums rather than the window sum. Derived first-order bound for a
+    the cost per pixel does not depend on the window size. Each table entry
+    holds the sum of all samples before it on every axis. The tables are
+    built with one prefix-sum (running-sum) pass per axis. Each pass uses
+    compensated summation, which tracks the rounding error of each addition
+    and adds the total error back. Each table entry is rounded to float64. A window sum
+    subtracts table entries, so its absolute error scales with the prefix
+    sums rather than the window sum. Derived first-order bound for a
     window inside the array: ``2**-53 * 2**ndim * ndim * sum(abs(array))``
     per window sum. Boundary windows combine more table entries. Use
     ``mean_filter(method='boxcar')`` for exact fixed-size windows. A finite
@@ -144,12 +154,16 @@ def variable_mean_filter(
     entries. Its rounding error then appears in windows far from it. Set such
     values to NaN and use `nanvariable_mean_filter`.
 
-    The tables use 8 bytes per element of a grid with shape
-    ``array.shape + 1``. Each nonfinite category present in the input (NaN,
+    The tables use 8 bytes per element of a grid with each axis one longer
+    than `array`. Each nonfinite category present in the input (NaN,
     ``+inf``, ``-inf``) adds one more such table.
 
     Examples
     --------
+    Pixel 3 has radius 2, so it averages indices 1 to 5. Index 5 lies beyond
+    the end, and ``mode="nearest"`` repeats the last sample there:
+    ``(2 + 3 + 4 + 5 + 5) / 5 = 3.8``.
+
     >>> import numpy as np
     >>> import reducers.ndfilters as ndf
     >>> row = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
@@ -174,22 +188,28 @@ def nanvariable_mean_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : array-like of int, optional
         Window size per pixel, as in `variable_mean_filter`.
     radius : array-like of int, optional
         Window half-width per pixel, as in `variable_mean_filter`.
-    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+    mode : str or tuple of str, optional
+        Boundary mode per axis: `'reflect'`, `'constant'`, `'nearest'`,
+        `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It follows the same omission
-        policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples for a result. It must be at least `1`. A
-        window with fewer elements than `min_count` gives NaN. Default is `1`.
+        Minimum number of retained samples (not NaN, and not infinite with
+        ``ignore_inf=True``) for a result. It must be at least `1`. A window
+        with fewer retained samples gives NaN. Padded samples count toward
+        `min_count` like other samples. Default is `1`.
 
     Returns
     -------
@@ -200,8 +220,8 @@ def nanvariable_mean_filter(
     Notes
     -----
     Accuracy, memory, and window placement follow `variable_mean_filter`.
-    NaNs are omitted without warnings for empty windows. Retained infinities
-    of one sign give that infinity. Opposite signs give NaN.
+    A window with no retained sample gives NaN without a warning. Retained
+    infinities of one sign give that infinity. Opposite signs give NaN.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
         raise TypeError("ignore_inf must be a boolean")

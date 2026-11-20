@@ -31,7 +31,7 @@ fn run<T: Float + Element + Send + Sync>(
             .map_err(|_| PyValueError::new_err("native input must be C-contiguous"))?;
         input
             .try_reserve_exact(source.len())
-            .map_err(|_| PyMemoryError::new_err("unable to allocate input snapshot"))?;
+            .map_err(|_| PyMemoryError::new_err("unable to allocate a copy of the input"))?;
         input.extend_from_slice(source);
     }
     drop(array);

@@ -26,16 +26,20 @@ pub enum Reduction {
     /// Exact median with per-window selection. An even count averages the
     /// two middle values.
     Median(InvalidPolicy),
-    /// Exact median with a vectorized, data-independent selection network.
-    /// The result equals [`Reduction::Median`]. Speed depends on the input
-    /// and the window.
+    /// Exact median with a vectorized selection network: a fixed sequence of
+    /// compare-and-swap steps that does not depend on the data. The result
+    /// equals [`Reduction::Median`]. Speed depends on the input and the
+    /// window.
     NetworkMedian(InvalidPolicy),
-    /// Exact median from a sliding histogram of block-local ranks. The
-    /// result equals [`Reduction::Median`]. Requires a rectangular
-    /// neighborhood. The cost per output is proportional to the window
-    /// volume divided by the largest window side, not to the volume.
+    /// Exact median from a sliding histogram of ranks. The output is split
+    /// into blocks, and each input sample that a block's windows read is
+    /// replaced by its rank among those samples. The result equals
+    /// [`Reduction::Median`]. Requires a rectangular neighborhood. The cost
+    /// per output is proportional to the number of window elements divided
+    /// by the largest window length, not to the number of window elements.
     HistogramMedian(InvalidPolicy),
-    /// Mean with compensated summation.
+    /// Mean with compensated (Neumaier) summation, which carries a correction
+    /// term for rounding error.
     Mean(InvalidPolicy),
     /// Mean with exact running sums, rounded once to the output type.
     /// Requires a rectangular neighborhood. It can differ from

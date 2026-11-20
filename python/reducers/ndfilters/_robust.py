@@ -38,40 +38,44 @@ def percentile_filter(
     mode: BoundaryMode | tuple[BoundaryMode, ...] = "reflect",
     cval: float = 0.0,
 ) -> FloatArray:
-    """Calculate a linearly interpolated percentile in each neighborhood.
+    """Calculate a linearly interpolated percentile in each window.
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     percentile : float
         Percentile from `0` through `100`, inclusive. `50` gives the median.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis, as in `median_filter`.
-        Default is `'reflect'`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Sample beyond constant boundaries, cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype.
+        New array with the input shape and dtype.
 
     Notes
     -----
-    Sort each window and interpolate at rank ``(n - 1) * percentile / 100``.
-    Endpoints select the minimum or maximum. NaNs propagate locally.
-    Infinities participate. Interpolation between opposite infinities gives
-    NaN. Finite interpolation uses `float64` and casts once at the end.
+    Sort the `n` samples of each window and interpolate at the 0-based rank
+    ``(n - 1) * percentile / 100``. Percentile `0` gives the minimum and `100`
+    gives the maximum. A window that contains a NaN gives NaN. Infinities enter
+    the statistic. Interpolation between opposite infinities gives NaN.
+    Interpolation between finite values uses `float64` and casts the result to
+    the input dtype once.
     """
     quantile = _finite_real(percentile, "percentile")
     if not 0 <= quantile <= 100:
@@ -116,21 +120,26 @@ def nanpercentile_filter(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     percentile : float
         Percentile from `0` through `100`, inclusive, with linear interpolation.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, subject to omission. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Also omit infinities when `True`. Default is `False`.
     min_count : int, optional
@@ -139,14 +148,15 @@ def nanpercentile_filter(
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Insufficient support
-        produces canonical NaN without an empty-window warning.
+        New array with the input shape and dtype. A window with fewer than
+        `min_count` retained samples gives the canonical quiet NaN (one fixed
+        NaN bit pattern per dtype), with no warning.
 
     Notes
     -----
-    Interpolation uses the retained population, which can have even length.
-    Boundary repetitions count separately. Other interpolation and infinity
-    rules follow `percentile_filter`.
+    Interpolation uses only the retained samples, and their count can be even.
+    Padded samples count toward `min_count` like other samples. The other
+    interpolation and infinity rules follow `percentile_filter`.
     """
     quantile = _finite_real(percentile, "percentile")
     if not 0 <= quantile <= 100:
@@ -186,39 +196,46 @@ def mad_filter(
     mode: BoundaryMode | tuple[BoundaryMode, ...] = "reflect",
     cval: float = 0.0,
 ) -> FloatArray:
-    """Calculate the median absolute deviation in each neighborhood.
+    """Calculate the median absolute deviation (MAD) in each window.
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     scale : float, optional
         Finite nonnegative multiplier applied to the MAD. Default is `1.0`,
-        giving the unscaled deviation in the same units as `array`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        giving the unscaled deviation in the same units as `array`. About
+        `1.4826` (``1 / 0.67449``, one over the standard normal 75th percentile)
+        makes the result estimate the standard deviation of Gaussian noise.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype.
+        New array with the input shape and dtype.
 
     Notes
     -----
-    The statistic is ``scale * median(abs(x - median(x)))`` in each window.
-    NaNs propagate locally. Infinities participate. Undefined deviations
-    such as ``inf - inf`` produce NaN. Both medians use the average of the
-    two central values when their population has even length.
+    The statistic is ``scale * median(abs(x - median(x)))`` for the samples
+    `x` of each window. A window that contains a NaN gives NaN. Infinities
+    enter the statistic. Undefined deviations such as ``inf - inf`` produce
+    NaN. Each median uses the average of the two central values when its
+    sample count is even.
     """
     multiplier = _finite_real(scale, "scale")
     if multiplier < 0:
@@ -263,21 +280,28 @@ def nanmad_filter(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     scale : float, optional
-        Finite nonnegative multiplier applied to the MAD. Default is `1.0`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        Finite nonnegative multiplier applied to the MAD. Default is `1.0`
+        (the unscaled MAD). About `1.4826` (``1 / 0.67449``) makes the result
+        estimate the standard deviation of Gaussian noise.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, subject to omission. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Also omit infinities when `True`. Default is `False`.
     min_count : int, optional
@@ -286,14 +310,15 @@ def nanmad_filter(
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Insufficient support
-        produces canonical NaN without an empty-window warning.
+        New array with the input shape and dtype. A window with fewer than
+        `min_count` retained samples gives the canonical quiet NaN (one fixed
+        NaN bit pattern per dtype), with no warning.
 
     Notes
     -----
     Both medians use the same retained samples. NaNs created by an undefined
     deviation are not omitted again. Arithmetic and scaling follow `mad_filter`.
-    Boundary repetitions count separately toward `min_count`.
+    Padded samples count toward `min_count` like other samples.
     """
     multiplier = _finite_real(scale, "scale")
     if multiplier < 0:
@@ -347,19 +372,22 @@ def sigma_clipped_filter(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input. NaNs and infinities
-        are always omitted before clipping.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`. NaNs and infinities are always omitted before clipping.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     sigma : float, optional
-        Nonnegative finite clipping multiplier for either side without an
-        explicit override. Default is `3.0`.
+        Nonnegative finite clipping multiplier, in units of the spread. It
+        applies to each side whose `sigma_lower` or `sigma_upper` is `None`.
+        Default is `3.0`.
     sigma_lower, sigma_upper : float or None, optional
         Nonnegative finite lower and upper multipliers. `None` uses `sigma`.
         A zero multiplier places that bound at the center.
@@ -367,45 +395,50 @@ def sigma_clipped_filter(
         Maximum rejection passes. Default is `5`. `0` skips clipping and
         returns a statistic over the finite samples. `None` continues until
         no more samples are rejected.
-    center : {'mean', 'median'}, optional
+    center : {'median', 'mean'}, optional
         Center recalculated from retained values before each rejection pass.
         Default is `'median'`.
     spread : {'std', 'mad'}, optional
-        Population standard deviation or Gaussian-consistent MAD used for
-        clipping. Default is `'std'`. MAD is divided by the standard normal
-        distribution's 75th percentile, approximately `0.67449`.
+        Spread used for clipping. `'std'` is the population standard deviation.
+        `'mad'` is the median absolute deviation from the median (MAD) divided
+        by the standard normal distribution's 75th percentile, approximately
+        `0.67449`, so that it estimates a Gaussian standard deviation. Default
+        is `'std'`.
     statistic : {'mean', 'median', 'mode'}, optional
         Statistic returned after clipping. Default is `'mean'`. `'mode'` with
         `mode_estimator='sex'` and `maxiters=None` gives a SExtractor-like local
-        background. It clips at median ± 3 std until stable, then takes the mode.
+        background. It clips at median ± 3 std until a pass rejects no samples,
+        then takes the mode.
     mode_estimator : {'sex', 'mmm', 'iraf'}, optional
         Mode formula used when `statistic='mode'`. See `mode_filter`.
         Default is `'sex'`.
     pearson : float or None, optional
-        Pearson factor in ``mode = pearson * median - (pearson - 1) * mean``.
-        It must be at least `1` (SExtractor's `BACK_PEARSON`).
-        `None` uses `2.5` for `'sex'` and `3`
-        for `'mmm'` and `'iraf'`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``,
+        an estimate of the mode from the median and the mean. It must be at
+        least `1` (SExtractor's `BACK_PEARSON`). `None` uses `2.5` for `'sex'`
+        and `3` for `'mmm'` and `'iraf'`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, omitted if nonfinite. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        nonfinite `cval` is omitted. Default is `0.0`.
     min_count : int, optional
         Required retained samples after clipping. Default is `1`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Insufficient support
-        produces canonical NaN without an empty-window warning.
+        New array with the input shape and dtype. A window with fewer than
+        `min_count` retained samples gives the canonical quiet NaN (one fixed
+        NaN bit pattern per dtype), with no warning.
 
     Notes
     -----
     Retain values from ``center - sigma_lower * spread`` through
-    ``center + sigma_upper * spread``, including both endpoints. Rejected
-    values never re-enter a window. Stop when no more values are rejected or
-    `maxiters` passes finish. With zero spread, only values equal to the
-    center survive. Each boundary repetition counts as a separate sample.
+    ``center + sigma_upper * spread``, including both endpoints. A rejected
+    value stays rejected in later passes. Stop when a pass rejects no values or
+    after `maxiters` passes. With zero spread, only values equal to the center
+    are retained. Padded samples count toward `min_count` like other samples.
     """
     threshold = _finite_real(sigma, "sigma")
     lower = (
@@ -424,7 +457,7 @@ def sigma_clipped_filter(
         if iterations < 0:
             raise ValueError("maxiters must be nonnegative")
         if iterations > np.iinfo(np.uintp).max:
-            raise OverflowError("maxiters exceeds the native index range")
+            raise OverflowError("maxiters exceeds np.iinfo(np.uintp).max")
     for name, value, choices in (
         ("center", center, ("mean", "median")),
         ("spread", spread, ("std", "mad")),
@@ -528,51 +561,60 @@ def mode_filter(
 ) -> FloatArray:
     """Estimate the local mode from window mean, median, and spread.
 
+    The Pearson mode ``pearson * median - (pearson - 1) * mean`` estimates the
+    mode (the peak of the sample distribution) from the median and mean.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     mode_estimator : {'sex', 'mmm', 'iraf'}, optional
-        Mode formula. Default is `'sex'`.
-
-        * `'sex'` (SExtractor): the Pearson mode (default ``2.5 * median -
-          1.5 * mean``), or the median when ``abs(mean - median) / std >= 0.3``.
-        * `'mmm'` (DAOPHOT MMM formula): the Pearson mode, default
-          ``3 * median - 2 * mean``.
-        * `'iraf'`: the mean when it is below the median, otherwise `'mmm'`.
+        Rule that turns the mean, median, and standard deviation into a mode
+        estimate. Notes describes each rule. Default is `'sex'`.
     pearson : float or None, optional
-        Pearson factor in ``mode = pearson * median - (pearson - 1) * mean``.
-        It must be at least `1` (SExtractor's `BACK_PEARSON`).
-        `None` uses `2.5` for `'sex'` and `3`
-        for `'mmm'` and `'iraf'`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``.
+        It must be at least `1` (SExtractor's `BACK_PEARSON`). `None` uses
+        `2.5` for `'sex'` and `3` for `'mmm'` and `'iraf'`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Windows containing NaN
-        or infinity contain NaN.
+        New array with the input shape and dtype. A window that contains a NaN
+        or an infinity gives NaN.
 
     Notes
     -----
-    For `'sex'`, `std` is the population standard deviation (`ddof=0`).
-    A zero `std` returns the mean, as in SExtractor's `backguess`
-    (`src/back.c`, default `BACK_PEARSON = 2.5`).
-    `'mmm'` and `'iraf'` match astroimred's `sky_fit`.
+    The rules for `mode_estimator`, with `std` the population standard
+    deviation (``ddof=0``) of the window samples:
+
+    - `'sex'`: the rule of SExtractor, a source-detection program
+      (its `backguess` routine). It gives the mean when `std` is zero, else
+      the median when ``abs(mean - median) >= 0.3 * std``, else the Pearson
+      mode with default `pearson` 2.5.
+    - `'mmm'`: the Pearson mode with default `pearson` 3. This is the mode
+      formula of MMM, the sky estimator of the DAOPHOT photometry program,
+      applied once, without MMM's iterative clipping.
+    - `'iraf'`: the mean when it is below the median, otherwise the `'mmm'`
+      result.
 
     This function does not clip samples. For a SExtractor-like background,
-    use `sigma_clipped_filter(..., maxiters=None, statistic="mode")`.
+    use ``sigma_clipped_filter(..., maxiters=None, statistic="mode")``.
     """
     factor = _pearson(mode_estimator, pearson)
     arguments = validate_filter_arguments(
@@ -606,34 +648,44 @@ def biweight_location_filter(
 ) -> FloatArray:
     """Calculate Tukey's biweight location in each window.
 
+    The biweight location is a weighted mean whose weights fall to 0 for
+    samples far from the median.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     c : float, optional
-        Tuning constant in units of the MAD. Default is `6.0`, as in Astropy.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        Tuning constant in units of the median absolute deviation from the
+        median (MAD). Samples at least ``c * MAD`` from the median get zero
+        weight. Default is `6.0`, as in Astropy.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Windows containing NaN
-        or infinity contain NaN.
+        New array with the input shape and dtype. A window that contains a NaN
+        or an infinity gives NaN.
 
     Notes
     -----
-    Let `M` be the window median and ``u = (x - M) / (c * MAD)``.
+    Let `x` be the samples of one window, `M` their median, and
+    ``u = (x - M) / (c * MAD)``.
     The result is
     ``M + sum((x - M) * (1 - u**2)**2) / sum((1 - u**2)**2)`` over samples with
     ``|u| < 1``. A zero MAD returns `M`. This matches
@@ -669,42 +721,53 @@ def biweight_scale_filter(
 ) -> FloatArray:
     """Calculate the local biweight scale (a robust spread).
 
+    The biweight scale estimates the standard deviation. Samples far from the
+    median get zero weight.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     c : float, optional
-        Tuning constant in units of the MAD. Default is `9.0`, as in Astropy.
+        Tuning constant in units of the median absolute deviation from the
+        median (MAD). Samples at least ``c * MAD`` from the median get zero
+        weight. Default is `9.0`, as in Astropy.
     modify_sample_size : bool, optional
-        Use only samples with nonzero weight as the sample size, as in
-        Astropy. Default is `False`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        If `True`, the sample count `n` in Notes counts only samples with
+        nonzero weight (``|u| < 1``), as in Astropy. If `False`, `n` counts all
+        samples in the window. Default is `False`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Windows containing NaN
-        or infinity contain NaN.
+        New array with the input shape and dtype. A window that contains a NaN
+        or an infinity gives NaN.
 
     Notes
     -----
-    Let `M` be the window median. Define ``d = x - M``,
-    ``u = d / (c * MAD)``, and ``w = 1 - u**2``.
+    Let `x` be the samples of one window and `M` their median. Define
+    ``d = x - M``, ``u = d / (c * MAD)``, and ``w = 1 - u**2``.
     The result is
     ``sqrt(n * sum(d**2 * w**4)) / abs(sum(w * (1 - 5 * u**2)))`` over samples
-    with ``|u| < 1``. A zero MAD returns `0`. This matches
-    ``astropy.stats.biweight_scale(M=None)`` up to rounding.
+    with ``|u| < 1``. `modify_sample_size` sets the sample count `n`. A zero MAD
+    returns `0`. This matches ``astropy.stats.biweight_scale(M=None)`` up to
+    rounding.
     """
     if not isinstance(modify_sample_size, (bool, np.bool_)):
         raise TypeError("modify_sample_size must be a boolean")
@@ -741,36 +804,38 @@ def nanmode_filter(
 ) -> FloatArray:
     """Estimate the local mode from window mean, median, and spread, omitting NaNs.
 
+    The Pearson mode ``pearson * median - (pearson - 1) * mean`` estimates the
+    mode (the peak of the distribution of the retained samples) from their
+    median and mean.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     mode_estimator : {'sex', 'mmm', 'iraf'}, optional
-        Mode formula. Default is `'sex'`.
-
-        * `'sex'` (SExtractor): the Pearson mode (default ``2.5 * median -
-          1.5 * mean``), or the median when ``abs(mean - median) / std >= 0.3``.
-        * `'mmm'` (DAOPHOT MMM formula): the Pearson mode, default
-          ``3 * median - 2 * mean``.
-        * `'iraf'`: the mean when it is below the median, otherwise `'mmm'`.
+        Rule that turns the mean, median, and standard deviation into a mode
+        estimate. Notes describes each rule. Default is `'sex'`.
     pearson : float or None, optional
-        Pearson factor in ``mode = pearson * median - (pearson - 1) * mean``.
-        It must be at least `1` (SExtractor's `BACK_PEARSON`).
-        `None` uses `2.5` for `'sex'` and `3`
-        for `'mmm'` and `'iraf'`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``.
+        It must be at least `1` (SExtractor's `BACK_PEARSON`). `None` uses
+        `2.5` for `'sex'` and `3` for `'mmm'` and `'iraf'`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype and subject to
-        omission. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Also omit infinities when `True`. Default is `False`.
     min_count : int, optional
@@ -779,18 +844,27 @@ def nanmode_filter(
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Windows with fewer than
-        `min_count` retained samples, or retaining an infinity, contain NaN.
+        New array with the input shape and dtype. A window gives NaN when it
+        has fewer than `min_count` retained samples or when a retained sample
+        is infinite.
 
     Notes
     -----
-    For `'sex'`, `std` is the population standard deviation (`ddof=0`).
-    A zero `std` returns the mean, as in SExtractor's `backguess`
-    (`src/back.c`, default `BACK_PEARSON = 2.5`).
-    `'mmm'` and `'iraf'` match astroimred's `sky_fit`.
+    The rules for `mode_estimator`, with `std` the population standard
+    deviation (``ddof=0``) of the retained samples:
+
+    - `'sex'`: the rule of SExtractor, a source-detection program
+      (its `backguess` routine). It gives the mean when `std` is zero, else
+      the median when ``abs(mean - median) >= 0.3 * std``, else the Pearson
+      mode with default `pearson` 2.5.
+    - `'mmm'`: the Pearson mode with default `pearson` 3. This is the mode
+      formula of MMM, the sky estimator of the DAOPHOT photometry program,
+      applied once, without MMM's iterative clipping.
+    - `'iraf'`: the mean when it is below the median, otherwise the `'mmm'`
+      result.
 
     This function does not clip samples. For a SExtractor-like background,
-    use `sigma_clipped_filter(..., maxiters=None, statistic="mode")`.
+    use ``sigma_clipped_filter(..., maxiters=None, statistic="mode")``.
     """
     factor = _pearson(mode_estimator, pearson)
     arguments = validate_filter_arguments(
@@ -827,25 +901,34 @@ def nanbiweight_location_filter(
 ) -> FloatArray:
     """Calculate Tukey's biweight location in each window, omitting NaNs.
 
+    The biweight location is a weighted mean whose weights fall to 0 for
+    samples far from the median.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     c : float, optional
-        Tuning constant in units of the MAD. Default is `6.0`, as in Astropy.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        Tuning constant in units of the median absolute deviation from the
+        median (MAD). Samples at least ``c * MAD`` from the median get zero
+        weight. Default is `6.0`, as in Astropy.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype and subject to
-        omission. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Also omit infinities when `True`. Default is `False`.
     min_count : int, optional
@@ -854,12 +937,14 @@ def nanbiweight_location_filter(
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Windows with fewer than
-        `min_count` retained samples, or retaining an infinity, contain NaN.
+        New array with the input shape and dtype. A window gives NaN when it
+        has fewer than `min_count` retained samples or when a retained sample
+        is infinite.
 
     Notes
     -----
-    Let `M` be the window median and ``u = (x - M) / (c * MAD)``.
+    Let `x` be the retained samples of one window, `M` their median, and
+    ``u = (x - M) / (c * MAD)``.
     The result is
     ``M + sum((x - M) * (1 - u**2)**2) / sum((1 - u**2)**2)`` over samples with
     ``|u| < 1``. A zero MAD returns `M`. This matches
@@ -898,28 +983,38 @@ def nanbiweight_scale_filter(
 ) -> FloatArray:
     """Calculate the local biweight scale (a robust spread), omitting NaNs.
 
+    The biweight scale estimates the standard deviation. Samples far from the
+    median get zero weight.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. Nonzero entries select samples. Pass `size`
-        or `footprint`, not both.
+        Window with as many dimensions as `array`. Nonzero entries select
+        samples. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     c : float, optional
-        Tuning constant in units of the MAD. Default is `9.0`, as in Astropy.
+        Tuning constant in units of the median absolute deviation from the
+        median (MAD). Samples at least ``c * MAD`` from the median get zero
+        weight. Default is `9.0`, as in Astropy.
     modify_sample_size : bool, optional
-        Use only samples with nonzero weight as the sample size, as in
-        Astropy. Default is `False`.
-    mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is `'reflect'`.
+        If `True`, the sample count `n` in Notes counts only samples with
+        nonzero weight (``|u| < 1``), as in Astropy. If `False`, `n` counts all
+        retained samples. Default is `False`.
+    mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, cast to the input dtype and subject to
-        omission. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Also omit infinities when `True`. Default is `False`.
     min_count : int, optional
@@ -928,17 +1023,19 @@ def nanbiweight_scale_filter(
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Windows with fewer than
-        `min_count` retained samples, or retaining an infinity, contain NaN.
+        New array with the input shape and dtype. A window gives NaN when it
+        has fewer than `min_count` retained samples or when a retained sample
+        is infinite.
 
     Notes
     -----
-    Let `M` be the window median. Define ``d = x - M``,
-    ``u = d / (c * MAD)``, and ``w = 1 - u**2``.
+    Let `x` be the retained samples of one window and `M` their median. Define
+    ``d = x - M``, ``u = d / (c * MAD)``, and ``w = 1 - u**2``.
     The result is
     ``sqrt(n * sum(d**2 * w**4)) / abs(sum(w * (1 - 5 * u**2)))`` over samples
-    with ``|u| < 1``. A zero MAD returns `0`. This matches
-    ``astropy.stats.biweight_scale(M=None)`` up to rounding.
+    with ``|u| < 1``. `modify_sample_size` sets the sample count `n`. A zero MAD
+    returns `0`. This matches ``astropy.stats.biweight_scale(M=None)`` up to
+    rounding.
     """
     if not isinstance(modify_sample_size, (bool, np.bool_)):
         raise TypeError("modify_sample_size must be a boolean")

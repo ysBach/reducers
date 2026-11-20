@@ -59,14 +59,18 @@ def sobel(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input of rank one or higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     axis : int, optional
         The axis of `array` along which to calculate the gradient. Default is `-1`.
     mode : str or tuple of str, optional
         Boundary mode per array axis: `'reflect'`, `'constant'`, `'nearest'`,
-        `'mirror'`, or `'wrap'`. Default is `'reflect'`.
+        `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary value, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
@@ -83,11 +87,19 @@ def sobel(
     The sign convention yields positive values where sample values increase with
     array index (gradient pointing in the positive coordinate direction).
 
-    Sample NaNs follow standard correlation rules. Zero kernel coefficients
-    omit their corresponding sample. Nonzero coefficients propagate NaNs.
+    A NaN sample makes an output NaN only where a nonzero kernel weight falls
+    on it. Samples under zero weights are skipped. For example, in a 2-D image
+    with one interior NaN column, ``sobel(image, axis=-1)`` is NaN only in
+    the two neighboring columns, because the center weight along `axis` is
+    zero. With ``axis=0``, the NaN column and both neighbors are NaN.
 
-    There are no NaN-aware variants. Use `nanconvolve` or `nancorrelate` with
-    explicit kernels if normalized missing-data handling is required.
+    There are no NaN-aware variants. `nanconvolve` and `nancorrelate` reject
+    negative weights, so they cannot apply this kernel. For derivatives of
+    data with NaN, use ``nansavgol_filter(..., deriv=...)``. It
+    differentiates a local polynomial fit, not the Sobel kernel. Its
+    output is NaN where a window keeps fewer samples than the polynomial has
+    terms. As an alternative, repair the NaN pixels first with
+    ``fixpix(array, mask=np.isnan(array))``.
     """
     valid_array = validate_array(array)
     norm_axis = _normalize_axis(axis, valid_array.ndim)
@@ -107,14 +119,18 @@ def prewitt(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input of rank one or higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     axis : int, optional
         The axis of `array` along which to calculate the gradient. Default is `-1`.
     mode : str or tuple of str, optional
         Boundary mode per array axis: `'reflect'`, `'constant'`, `'nearest'`,
-        `'mirror'`, or `'wrap'`. Default is `'reflect'`.
+        `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary value, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
@@ -131,11 +147,19 @@ def prewitt(
     The sign convention yields positive values where sample values increase with
     array index (gradient pointing in the positive coordinate direction).
 
-    Sample NaNs follow standard correlation rules. Zero kernel coefficients
-    omit their corresponding sample. Nonzero coefficients propagate NaNs.
+    A NaN sample makes an output NaN only where a nonzero kernel weight falls
+    on it. Samples under zero weights are skipped. For example, in a 2-D image
+    with one interior NaN column, ``prewitt(image, axis=-1)`` is NaN only in
+    the two neighboring columns, because the center weight along `axis` is
+    zero. With ``axis=0``, the NaN column and both neighbors are NaN.
 
-    There are no NaN-aware variants. Use `nanconvolve` or `nancorrelate` with
-    explicit kernels if normalized missing-data handling is required.
+    There are no NaN-aware variants. `nanconvolve` and `nancorrelate` reject
+    negative weights, so they cannot apply this kernel. For derivatives of
+    data with NaN, use ``nansavgol_filter(..., deriv=...)``. It
+    differentiates a local polynomial fit, not the Prewitt kernel. Its
+    output is NaN where a window keeps fewer samples than the polynomial has
+    terms. As an alternative, repair the NaN pixels first with
+    ``fixpix(array, mask=np.isnan(array))``.
     """
     valid_array = validate_array(array)
     norm_axis = _normalize_axis(axis, valid_array.ndim)
@@ -154,12 +178,16 @@ def laplace(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input of rank one or higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     mode : str or tuple of str, optional
         Boundary mode per array axis: `'reflect'`, `'constant'`, `'nearest'`,
-        `'mirror'`, or `'wrap'`. Default is `'reflect'`.
+        `'mirror'`, or `'wrap'`, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Constant boundary value, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
@@ -175,11 +203,19 @@ def laplace(
     The sign convention matches the standard positive discrete second difference
     ``f[i-1] - 2*f[i] + f[i+1]`` along each axis.
 
-    Sample NaNs follow standard correlation rules. Zero kernel coefficients
-    omit their corresponding sample. Nonzero coefficients propagate NaNs.
+    A NaN sample makes an output NaN only where a nonzero kernel weight falls
+    on it. Samples under zero weights are skipped. For example, one interior
+    NaN pixel makes NaN only at itself and at its ``2 * ndim`` nearest
+    neighbors, because the kernel is zero off the axes through its center.
 
-    There are no NaN-aware variants. Use `nanconvolve` or `nancorrelate` with
-    explicit kernels if normalized missing-data handling is required.
+    There are no NaN-aware variants. `nanconvolve` and `nancorrelate` reject
+    negative weights, so they cannot apply this kernel. For derivatives of
+    data with NaN, use ``nansavgol_filter(..., deriv=...)``. It
+    differentiates a local polynomial fit. Its output is NaN where a window
+    keeps fewer samples than the polynomial has terms. For a Laplacian, sum
+    the ``deriv=2`` results of one call per axis ``a``, with ``axes=(a,)``.
+    As an alternative, repair the NaN pixels first with
+    ``fixpix(array, mask=np.isnan(array))``.
     """
     valid_array = validate_array(array)
     kernel = _build_laplace_kernel(valid_array.ndim)

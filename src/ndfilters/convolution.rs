@@ -11,8 +11,8 @@ use crate::ndfilters::mean::Sum;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WeightPolicy {
-    /// Plain weighted sum, as `scipy.ndimage.convolve`. Any NaN sample in the
-    /// support gives NaN. Weights may have any sign.
+    /// Plain weighted sum, as `scipy.ndimage.convolve`. Any NaN sample at a
+    /// nonzero weight gives NaN. Weights may have any sign.
     Sum,
     /// Weighted mean: the weighted sum divided by the sum of the weights of
     /// the samples used. Weights must be nonnegative with a positive entry.
@@ -283,7 +283,8 @@ fn scaled_weight_sum(pairs: &[(f64, f64)]) -> (f64, i32) {
     (sum.total(), exponent)
 }
 
-/// Accumulate finite products in tap order; request replay on exceptional arithmetic.
+/// Accumulate finite products in tap order. Ask the caller to sum the samples
+/// again with binary scaling after exceptional arithmetic.
 pub(crate) struct WeightedSum {
     sum: Sum,
     weight_sum: Sum,
@@ -334,7 +335,8 @@ impl WeightedSum {
         self.weight_sum.total()
     }
 
-    /// Return None when the caller must replay samples with binary scaling.
+    /// Return None when the caller must sum the samples again with binary
+    /// scaling.
     pub(crate) fn finish(&self) -> Option<f64> {
         if self.empty {
             return Some(0.0);

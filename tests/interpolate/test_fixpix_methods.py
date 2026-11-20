@@ -442,5 +442,5 @@ def test_median_rejects_priority_and_oversized_windows_even_without_mask() -> No
     values = np.ones((2, 2))
     with pytest.raises(ValueError, match="priority"):
         fixpix(values, method="median", priority=(1, 0))
-    with pytest.raises(OverflowError, match="window volume"):
+    with pytest.raises(OverflowError, match="window has more than"):
         fixpix(values, method="median", size=(2**63 + 1, 3), copy=False)

@@ -1,4 +1,4 @@
-"""Pure-NumPy factories for sampled N-dimensional convolution kernels."""
+"""Pure-NumPy functions that build sampled N-dimensional convolution kernels."""
 
 from __future__ import annotations
 
@@ -93,9 +93,10 @@ def _geometry(
     widths: object,
     ndim: int | None,
     rotation: ArrayLike | None,
+    name: str,
 ) -> tuple[tuple[float, ...], NDArray[np.float64]]:
-    """Resolve principal-axis widths and an orthogonal rotation matrix."""
-    values, scalar = _real_values(widths, "widths")
+    """Resolve principal-axis widths and a rotation; errors cite `name`."""
+    values, scalar = _real_values(widths, name)
     matrix = _rotation_matrix(rotation)
     inferred: int | None = None
     if matrix is not None:
@@ -104,7 +105,7 @@ def _geometry(
         inferred = len(values)
     dimension = _dimension(ndim, inferred)
     if not scalar and len(values) != dimension:
-        raise ValueError("widths must have one entry per principal axis")
+        raise ValueError(f"{name} must have one entry per principal axis")
     selected_widths = values * dimension if scalar else values
     if matrix is None:
         matrix = np.eye(dimension, dtype=np.float64)
@@ -313,7 +314,7 @@ def tophat(
     oversample: int = 1,
     normalize: bool = True,
 ) -> NDArray[np.float64]:
-    """Return pixel fractions inside an N-dimensional ball.
+    """Return the sampled fraction of each pixel inside an N-dimensional ball.
 
     This is Astropy's top-hat (disk) kernel. For morphological top-hat
     filtering, see `white_tophat` and `black_tophat`.
@@ -321,19 +322,23 @@ def tophat(
     Parameters
     ----------
     radius : float
-        Ball radius in pixels. The pixel fraction includes points on the ball
-        boundary.
+        Ball radius in pixels. A subpixel center on the ball boundary counts
+        as inside.
     ndim : int
-        Number of array axes, with axis 0 first.
+        Number of array axes.
     oversample : int, default=1
-        Average this many subpixel centers per axis.
+        Oversampling factor: the number of subpixels per axis. The function
+        splits each pixel into ``oversample**ndim`` equal subpixels. The pixel
+        weight is the fraction of their centers inside the ball.
     normalize : bool, default=True
         Divide the pixel fractions by their sum.
 
     Returns
     -------
     numpy.ndarray
-        C-contiguous `float64` weights with the smallest sampled support.
+        C-contiguous `float64` weights. The function crops the kernel
+        symmetrically to the smallest odd length per axis that holds every
+        nonzero weight.
     """
     radius_value = _real(radius, "radius", positive=False)
     dimension = _dimension(ndim, None)
@@ -357,25 +362,29 @@ def ring(
     oversample: int = 1,
     normalize: bool = True,
 ) -> NDArray[np.float64]:
-    """Return sampled pixel fractions in an inclusive N-dimensional shell.
+    """Return the sampled fraction of each pixel inside an N-dimensional shell.
 
     Parameters
     ----------
     radius_in, radius_out : float
         Inner and outer shell radii in pixels, with both boundaries included.
-        Astropy `Ring2DKernel(radius_in, width)` uses
-        `radius_out = radius_in + width`.
+        ``astropy.convolution.Ring2DKernel(radius_in, width)`` uses
+        ``radius_out = radius_in + width``.
     ndim : int
-        Number of array axes, with axis 0 first.
+        Number of array axes.
     oversample : int, default=1
-        Average this many subpixel centers per axis.
+        Oversampling factor: the number of subpixels per axis. The function
+        splits each pixel into ``oversample**ndim`` equal subpixels. The pixel
+        weight is the fraction of their centers inside the shell.
     normalize : bool, default=True
         Divide the sampled fractions by their sum.
 
     Returns
     -------
     numpy.ndarray
-        C-contiguous `float64` weights with the smallest sampled support.
+        C-contiguous `float64` weights. The function crops the kernel
+        symmetrically to the smallest odd length per axis that holds every
+        nonzero weight.
     """
     inner = _real(radius_in, "radius_in", positive=False)
     outer = _real(radius_out, "radius_out", positive=False)
@@ -410,33 +419,49 @@ def gaussian(
     Parameters
     ----------
     sigma : float or sequence of float
-        Positive principal-axis standard deviations in pixels. A scalar needs
-        `ndim` unless `rotation` supplies it.
+        Positive standard deviations in pixels along the principal axes (the
+        symmetry axes of the profile). A scalar needs `ndim` unless `rotation`
+        supplies it.
     ndim : int, optional
-        Number of array axes. If omitted, the function infers it from a width
-        sequence or `rotation`.
+        Number of array axes. If omitted, the function infers it from a
+        `sigma` sequence or `rotation`.
     rotation : array-like, optional
-        Orthogonal matrix whose columns are principal axes in array-axis order.
+        Orthogonal matrix. Column ``p`` is the direction of principal axis
+        ``p`` (the axis of ``sigma[p]``), with components in array-axis order.
         The function checks orthogonality with `numpy.allclose` to allow
         floating-point round-off. Without a matrix, principal axes align with
         array axes.
     radius : int or sequence of int, optional
-        Nonnegative support radius per array axis. By default each radius is
-        `ceil(truncate * sqrt(Sigma_ii))`, where
-        `Sigma = rotation @ diag(sigma**2) @ rotation.T`.
+        Nonnegative kernel radius per array axis. The kernel has
+        ``2 * radius + 1`` pixels per axis. By default the radius on array
+        axis ``i`` is ``ceil(truncate * sqrt(Sigma[i, i]))``, where the
+        covariance matrix is ``Sigma = rotation @ diag(sigma**2) @ rotation.T``.
     truncate : float, default=4.0
-        Nonnegative support extent in marginal standard deviations.
+        Nonnegative kernel radius in units of ``sqrt(Sigma[i, i])``, the
+        standard deviation along array axis ``i``. Used only when `radius` is
+        `None`.
     oversample : int, default=1
-        Average this many subpixel centers per axis.
+        Oversampling factor: the number of subpixels per axis. The function
+        splits each pixel into ``oversample**ndim`` equal subpixels and
+        averages the profile at their centers.
     normalize : bool, default=True
         Divide the sampled profile by its sum.
 
     Returns
     -------
     numpy.ndarray
-        C-contiguous `float64` weights on an odd-sized support.
+        C-contiguous `float64` weights with an odd length on each axis.
+
+    Notes
+    -----
+    `gaussian_filter` picks its radius as ``floor(truncate * sigma + 0.5)``,
+    as `scipy.ndimage.gaussian_filter` does, so the default lengths can
+    differ. For ``sigma=1.1``, this kernel has 11 elements per axis and the
+    `gaussian_filter` kernel has 9, so `convolve` with this kernel does not
+    equal `gaussian_filter`. With the same `radius` and ``oversample=1``,
+    they agree up to rounding.
     """
-    widths, matrix = _geometry(sigma, ndim, rotation)
+    widths, matrix = _geometry(sigma, ndim, rotation, "sigma")
     dimension = len(widths)
     truncation = _real(truncate, "truncate", positive=False)
     if radius is None:
@@ -471,45 +496,57 @@ def moffat(
     oversample: int = 1,
     normalize: bool = True,
 ) -> NDArray[np.float64]:
-    r"""Return a sampled Moffat kernel with explicitly finite support.
+    r"""Return a sampled Moffat kernel with an explicit radius.
+
+    The Moffat profile falls as a power of the distance far from its center.
+    It is a common model of the image of a star (the point spread function,
+    PSF).
 
     Parameters
     ----------
     alpha : float or sequence of float
-        Positive core widths in pixels along the principal axes. A scalar
-        applies to every axis. Scale each principal coordinate by its core
-        width. Let `d` be the Euclidean distance of those scaled coordinates.
-        The profile is ``(1 + d**2)**(-beta)``.
+        Positive width parameters in pixels along the principal axes (the
+        symmetry axes of the profile). A scalar applies to every axis and
+        needs `ndim` unless `rotation` supplies it. Divide
+        each principal-axis coordinate by its `alpha`. Let ``d`` be the
+        Euclidean norm of the divided coordinates. The profile is
+        ``(1 + d**2)**(-beta)``. It falls to ``2**(-beta)`` of its peak at
+        ``d = 1``.
     beta : float
         Positive power-law exponent.
     ndim : int, optional
-        Number of array axes. If omitted, the function infers it from
-        `rotation` when supplied.
+        Number of array axes. If omitted, the function infers it from an
+        `alpha` sequence or `rotation`.
     rotation : array-like, optional
-        Orthogonal matrix whose columns are principal axes in array-axis order.
+        Orthogonal matrix. Column ``p`` is the direction of principal axis
+        ``p`` (the axis of ``alpha[p]``), with components in array-axis order.
         The function checks orthogonality with `numpy.allclose` to allow
         floating-point round-off.
     radius : int or sequence of int
-        Required nonnegative support radius per array axis. It sets the finite
-        support for this heavy-tailed profile.
+        Required nonnegative kernel radius per array axis. The kernel has
+        ``2 * radius + 1`` pixels per axis. This heavy-tailed profile falls
+        so slowly that it needs an explicit radius to end the kernel.
     oversample : int, default=1
-        Average this many subpixel centers per axis.
+        Oversampling factor: the number of subpixels per axis. The function
+        splits each pixel into ``oversample**ndim`` equal subpixels and
+        averages the profile at their centers.
     normalize : bool, default=True
         Divide the sampled profile by its sum.
 
     Returns
     -------
     numpy.ndarray
-        C-contiguous `float64` weights on an odd-sized support.
+        C-contiguous `float64` weights with an odd length on each axis.
 
     Notes
     -----
     Along each principal axis, the full width at half maximum is
-    ``2 * alpha * sqrt(2**(1 / beta) - 1)``. Astropy's
-    `Moffat2DKernel(gamma, alpha)` maps to `alpha=gamma`, `beta=alpha` here.
+    ``2 * alpha * sqrt(2**(1 / beta) - 1)``.
+    `astropy.convolution.Moffat2DKernel(gamma, alpha)` maps to `alpha=gamma`,
+    `beta=alpha` here.
     """
     exponent = _real(beta, "beta", positive=True)
-    widths, matrix = _geometry(alpha, ndim, rotation)
+    widths, matrix = _geometry(alpha, ndim, rotation, "alpha")
     radii = _radii(radius, len(widths))
     factor, normalize = _sampling(oversample, normalize)
     return _finish(
@@ -535,43 +572,50 @@ def student_t(
     oversample: int = 1,
     normalize: bool = True,
 ) -> NDArray[np.float64]:
-    r"""Return a sampled multivariate Student-t kernel with finite support.
+    r"""Return a sampled multivariate Student-t kernel with an explicit radius.
 
     Parameters
     ----------
     scale : float or sequence of float
-        Positive principal-axis scales in pixels. A scalar needs `ndim` unless
-        `rotation` supplies it.
+        Positive widths in pixels along the principal axes (the symmetry axes
+        of the profile). A scalar needs `ndim` unless `rotation` supplies it.
+        Divide each principal-axis coordinate by its `scale`. Let ``d`` be the
+        Euclidean norm of the divided coordinates. The profile is
+        ``(1 + d**2 / df)**(-(df + ndim) / 2)``.
     df : float
         Positive degrees of freedom.
     ndim : int, optional
         Number of array axes. If omitted, the function infers it from a scale
         sequence or `rotation`.
     rotation : array-like, optional
-        Orthogonal matrix whose columns are principal axes in array-axis order.
+        Orthogonal matrix. Column ``p`` is the direction of principal axis
+        ``p`` (the axis of ``scale[p]``), with components in array-axis order.
         The function checks orthogonality with `numpy.allclose` to allow
         floating-point round-off.
     radius : int or sequence of int
-        Required nonnegative support radius per array axis. It sets the finite
-        support for this heavy-tailed profile.
+        Required nonnegative kernel radius per array axis. The kernel has
+        ``2 * radius + 1`` pixels per axis. This heavy-tailed profile falls
+        so slowly that it needs an explicit radius to end the kernel.
     oversample : int, default=1
-        Average this many subpixel centers per axis.
+        Oversampling factor: the number of subpixels per axis. The function
+        splits each pixel into ``oversample**ndim`` equal subpixels and
+        averages the profile at their centers.
     normalize : bool, default=True
         Divide the sampled profile by its sum.
 
     Returns
     -------
     numpy.ndarray
-        C-contiguous `float64` weights on an odd-sized support.
+        C-contiguous `float64` weights with an odd length on each axis.
 
     Notes
     -----
     `df=1` gives a multivariate Cauchy profile (the Lorentzian in 1-D).
-    It matches a Moffat profile
+    It matches the `moffat` profile
     with ``alpha**2 = df * scale**2`` and ``beta = (df + ndim) / 2``.
     """
     degrees = _real(df, "df", positive=True)
-    widths, matrix = _geometry(scale, ndim, rotation)
+    widths, matrix = _geometry(scale, ndim, rotation, "scale")
     radii = _radii(radius, len(widths))
     factor, normalize = _sampling(oversample, normalize)
     return _finish(
@@ -597,13 +641,14 @@ def sample(
 ) -> NDArray[np.float64]:
     """Evaluate any function on a pixel grid and return it as kernel weights.
 
-    Use this for profiles without a dedicated factory: Sersic, Airy, Voigt,
-    King, exponential, window functions, or any Astropy functional model.
+    Use this for profiles that have no function of their own in this module:
+    Sersic, Airy, Voigt, King, exponential, window functions, or any Astropy
+    functional model.
 
     Parameters
     ----------
     function : callable
-        The function calls ``function(*offsets)`` with one `float64` array per
+        `sample` calls ``function(*offsets)`` with one `float64` array per
         axis. Axis 0 comes first. Each array holds pixel offsets from the kernel
         center. The arrays broadcast to the kernel shape. The result must also
         broadcast to that shape and contain only finite values.
@@ -613,8 +658,10 @@ def sample(
     ndim : int, optional
         Number of axes when `radius` is scalar.
     oversample : int, default=1
-        Average ``oversample**ndim`` evaluations per pixel, at subpixel
-        centers ``(j + 0.5) / oversample - 0.5``.
+        Oversampling factor: the number of subpixels per axis. Each pixel
+        weight is the mean of ``oversample**ndim`` evaluations of `function`.
+        On each axis, they are at offsets ``(j + 0.5) / oversample - 0.5``
+        from the pixel center, for ``j = 0, ..., oversample - 1``.
     normalize : bool, default=True
         Divide the weights by their sum. The sum must be positive when
         `normalize=True`.
@@ -626,10 +673,13 @@ def sample(
 
     Notes
     -----
-    Kernel construction calls the function once for each subpixel shift.
-    Filtering never calls it. Identical weights have the same cost for the
-    same filter. A dense sampled kernel does not benefit from a specialized
-    separable filter.
+    Building the kernel calls `function` ``oversample**ndim`` times, once per
+    subpixel offset. Filtering never calls it. `convolve` and the other
+    filters that take a kernel always apply the full N-D array, however it
+    was built, so these weights cost the same as any array of that shape.
+    Only `gaussian_filter`, `nangaussian_filter`, `mean_filter`, and
+    `nanmean_filter` have a faster separable method
+    (``method='separable'``), and they build their own 1-D kernels.
 
     Astropy 2-D models expect `x` along axis 1 and `y` along axis 0. Pass a
     model to `sample` as ``sample(lambda y, x: model(x, y), radius=(10, 10))``.

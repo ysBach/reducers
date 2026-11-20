@@ -206,8 +206,8 @@ impl Window {
 
     /// Append the window samples around flat position `center` to `values`.
     ///
-    /// Samples beyond a `constant` boundary use `cval`. `index` is
-    /// caller-owned scratch with one entry per axis.
+    /// Samples beyond a `constant` boundary use `cval`. `index` is a working
+    /// buffer from the caller with one entry per axis.
     pub(crate) fn gather<T: Copy, U>(
         &self,
         input: &[T],

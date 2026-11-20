@@ -24,12 +24,13 @@ class MeshBackground(NamedTuple):
     Attributes
     ----------
     background, rms : numpy.ndarray
-        Full-resolution maps with the shape and dtype of the input.
+        Full-resolution background and RMS (noise standard deviation) maps with
+        the shape and dtype of the input.
     mesh_background, mesh_rms : numpy.ndarray
         `float64` mesh grids after fill and median filter.
     mesh_valid : numpy.ndarray
-        Boolean grid. `True` where the mesh passed the validity rule (before
-        fill).
+        Boolean grid. `True` where the mesh is valid, before fill. The
+        `min_valid_fraction` parameter of `mesh_background` gives the rule.
     mesh_finite_count, mesh_retained_count : numpy.ndarray
         `int64` grids: finite unmasked samples, and samples used by the final
         statistics.
@@ -102,18 +103,23 @@ def mesh_background(
 ) -> MeshBackground:
     """Estimate smooth background and RMS maps from a grid of meshes.
 
-    The array is divided into boxes ("meshes"). Each mesh gets a robust
-    background and RMS from its finite, unmasked samples. Meshes with too few
-    samples are replaced from valid meshes. The mesh grid is median filtered
-    and a cubic spline maps it back to full resolution. The defaults follow
-    SExtractor; ``docs/background.md`` gives the photutils settings and lists
-    every difference from SExtractor, sep, and photutils.
+    The array is divided into meshes: blocks of `box_size` samples, with a
+    smaller last mesh along an axis that `box_size` does not divide. Each mesh
+    gets a robust background and RMS (root mean square: the noise standard
+    deviation) from its finite, unmasked samples. A mesh with too few
+    samples, or with a non-finite background or RMS, is invalid. Values from
+    valid meshes replace the invalid ones. The mesh grid is median filtered and a cubic
+    spline maps it back to full resolution. The defaults follow SExtractor.
+    The "Background, noise, and detection" tutorial gives the photutils
+    settings and lists the differences from SExtractor, sep, and photutils.
 
     Parameters
     ----------
     data : array-like
-        Aligned, native-endian `float32` or `float64` data with rank at least
-        one. NaNs and infinities are never used.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`. NaNs and infinities are never used.
     box_size : int or sequence of int
         Mesh size, scalar or one entry per axis (SExtractor ``BACK_SIZE``, sep
         ``bh, bw``, photutils ``box_size``). The last mesh along an axis is
@@ -126,48 +132,67 @@ def mesh_background(
         `3`. `1` on every axis disables the filter.
     estimator : {'sextractor', 'sigma_clip'}, optional
         Mesh statistics. `'sextractor'` (default) runs SExtractor's clipping
-        sequence on exact samples and returns the SExtractor mode and the
-        standard deviation of the survivors. `'sigma_clip'` clips once as
-        `sigma_clipped_filter` and returns `statistic` and `rms`.
-    sigma, sigma_lower, sigma_upper : float, optional
-        `'sigma_clip'` only: nonnegative clipping multipliers. `None` sides use
-        `sigma`. Default is `3.0`.
+        on the exact sample values (SExtractor itself bins them in a
+        histogram). It keeps the samples within the mean ± 2 standard
+        deviations (std) of all samples, then all samples within ± 5 std of
+        that subset (its mean and std), then clips at the median ± 3 std until
+        a pass rejects none, at most 100 passes. Bounds are included. It
+        returns the SExtractor mode estimate (see `mode_filter`) and the std of
+        the retained samples, which are the samples that remain after
+        clipping. `'sigma_clip'` clips as `sigma_clipped_filter` does, with up
+        to `maxiters` passes, and returns `statistic` and `rms`.
+    sigma : float, optional
+        `'sigma_clip'` only, ignored with `'sextractor'`: nonnegative clipping
+        multiplier for both sides. Default is `3.0`.
+    sigma_lower, sigma_upper : float or None, optional
+        `'sigma_clip'` only, ignored with `'sextractor'`: nonnegative
+        multipliers for the lower and upper bound. `None` (default) uses
+        `sigma`.
     maxiters : int or None, optional
-        `'sigma_clip'` only: maximum clipping passes. Default is `10`. `None`
-        clips until no sample is rejected.
+        `'sigma_clip'` only, ignored with `'sextractor'`: maximum clipping
+        passes. Default is `10`. `None` clips until no sample is rejected.
     center : {'median', 'mean'}, optional
-        `'sigma_clip'` only: clipping center. Default is `'median'`.
+        `'sigma_clip'` only, ignored with `'sextractor'`: clipping center.
+        Default is `'median'`.
     spread : {'std', 'mad'}, optional
-        `'sigma_clip'` only: clipping spread, population standard deviation
-        or Gaussian-consistent MAD. Default is `'std'`.
+        `'sigma_clip'` only, ignored with `'sextractor'`: clipping spread,
+        population standard deviation or the median absolute deviation (MAD)
+        scaled to estimate a Gaussian standard deviation. Default is `'std'`.
     statistic : {'mode', 'mean', 'median'}, optional
-        `'sigma_clip'` only: background statistic of the survivors. Default
-        is `'mode'`.
+        `'sigma_clip'` only, ignored with `'sextractor'`: background statistic
+        of the retained samples. Default is `'mode'`.
     mode_estimator : {'sex', 'mmm', 'iraf'}, optional
-        Mode rule for ``statistic='mode'``, as in `mode_filter`. Default is
-        `'sex'`.
+        `'sigma_clip'` with ``statistic='mode'`` only, ignored with
+        `'sextractor'` (which always uses `'sex'`): mode rule, as in
+        `mode_filter`. Default is `'sex'`.
     pearson : float or None, optional
-        Pearson factor (at least `1`) of the mode rule, also used by
-        `'sextractor'`. `None` selects `2.5` for `'sextractor'` and `'sex'`,
-        and `3` for `'mmm'` and `'iraf'`.
+        Factor in the Pearson mode ``pearson * median - (pearson - 1) * mean``,
+        used by the mode rule and by `'sextractor'`. It must be at least
+        `1`. `None` selects `2.5` for `'sextractor'` and `'sex'`, and `3` for
+        `'mmm'` and `'iraf'`.
     rms : {'std', 'mad'}, optional
-        `'sigma_clip'` only: RMS statistic of the survivors. Default is
-        `'std'`.
+        `'sigma_clip'` only, ignored with `'sextractor'`: RMS statistic of the
+        retained samples. Default is `'std'`.
     min_valid_fraction : float, optional
-        A mesh is valid when its count is at least this fraction of its base
-        and positive. Default is `0.5` (SExtractor). photutils uses
-        ``1 - exclude_percentile / 100``.
+        A mesh is valid when its count (see `valid_count`) is positive and at
+        least this fraction of the pixel count that `valid_base` selects, and
+        when its estimated background and RMS are finite. Default is `0.5`
+        (SExtractor). photutils uses ``1 - exclude_percentile / 100``.
     valid_count : {'finite', 'retained'}, optional
-        Count finite unmasked samples (default, SExtractor) or clipping
-        survivors (photutils).
+        Count finite unmasked samples (default, SExtractor) or the samples
+        retained after clipping (photutils).
     valid_base : {'mesh', 'box'}, optional
-        Multiply the fraction by the mesh's own pixel count (default,
-        SExtractor) or by the full box volume (photutils).
+        Pixel count that `min_valid_fraction` multiplies. `'mesh'` (default,
+        SExtractor) uses the mesh's own pixel count, which is smaller for a
+        partial last mesh. `'box'` (photutils) uses ``prod(box_size)``, so a
+        partial last mesh is valid only if its count reaches the fraction of
+        a full mesh.
     fill : {'nearest', 'idw'}, optional
         Replacement for invalid meshes. `'nearest'` (default) averages all
-        valid meshes at the smallest distance. `'idw'` weights the
-        `idw_neighbors` nearest valid meshes by ``1 / distance**idw_power``,
-        including every mesh tied with the last one.
+        valid meshes at the smallest distance. `'idw'` (inverse-distance
+        weighting) weights the `idw_neighbors` nearest valid meshes by
+        ``1 / distance**idw_power``, including every mesh at the same
+        distance as the last one.
     idw_neighbors : int, optional
         `'idw'` only: number of neighbors. Default is `10` (photutils).
     idw_power : float, optional
@@ -177,13 +202,17 @@ def mesh_background(
         the window centered by reducing its half width. `'truncate'`
         (photutils) drops positions outside the grid.
     filter_threshold : float or None, optional
-        `None` (default) filters every mesh. Otherwise see `threshold_kind`.
+        `None` (default) replaces every mesh value with the median of its
+        filter window (`filter_size` meshes, edges as `filter_edge` says).
+        Otherwise only the meshes that pass the `threshold_kind` test are
+        replaced, and the other meshes keep their own value.
     threshold_kind : {'deviation', 'above'}, optional
-        `'deviation'` (default, SExtractor ``BACK_FILTTHRESH`` and sep
-        ``fthresh``) replaces a mesh when ``|median - value| >=
-        filter_threshold``. `'above'` (photutils) replaces meshes with
-        ``value > filter_threshold``. The RMS mesh is replaced at the same
-        meshes.
+        Test for `filter_threshold`, where ``value`` is the mesh's own value
+        and ``median`` is the median of its filter window. `'deviation'`
+        (default, SExtractor ``BACK_FILTTHRESH`` and sep ``fthresh``) replaces
+        a mesh when ``|median - value| >= filter_threshold``. `'above'`
+        (photutils) replaces it when ``value > filter_threshold``. The RMS
+        grid is replaced by its own window medians at the same meshes.
     interpolation : {'spline', 'sextractor'}, optional
         `'spline'` (default) is a natural cubic spline along each axis with
         nodes at mesh centers. `'sextractor'` (2-D only) targets the
@@ -193,11 +222,13 @@ def mesh_background(
     -------
     MeshBackground
         Named tuple of full-resolution maps, mesh grids, and global medians.
-        Maps and grids are all NaN when no mesh is valid.
+        When no mesh is valid, `background`, `rms`, `mesh_background`,
+        `mesh_rms`, `global_background`, and `global_rms` are NaN, and
+        `mesh_valid` is all `False`. The count grids still hold the counts.
 
     Notes
     -----
-    Statistics are computed in `float64`; maps are cast once to the input
+    Statistics are computed in `float64`. Maps are cast once to the input
     dtype. Results do not depend on the number of threads.
 
     Examples
@@ -207,7 +238,7 @@ def mesh_background(
     >>> rng = np.random.default_rng(0)
     >>> image = 100 + rng.normal(0, 5, (256, 256))
     >>> image[100:110, 100:110] += 1000
-    >>> result = mesh_background(image, 64)
+    >>> result = mesh_background(image, box_size=64)
     >>> result.mesh_background.shape
     (4, 4)
     >>> bool(abs(result.global_background - 100) < 1)

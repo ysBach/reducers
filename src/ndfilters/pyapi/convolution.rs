@@ -54,7 +54,7 @@ where
             .map_err(|_| PyValueError::new_err("native weights must be C-contiguous"))?;
         coefficients
             .try_reserve_exact(borrowed.len())
-            .map_err(|_| PyMemoryError::new_err("unable to allocate kernel snapshot"))?;
+            .map_err(|_| PyMemoryError::new_err("unable to allocate a copy of the kernel"))?;
         coefficients.extend_from_slice(borrowed);
     }
     drop(weights);
@@ -76,7 +76,7 @@ where
             .map_err(|_| PyValueError::new_err("native input must be C-contiguous"))?;
         input
             .try_reserve_exact(borrowed.len())
-            .map_err(|_| PyMemoryError::new_err("unable to allocate native input snapshot"))?;
+            .map_err(|_| PyMemoryError::new_err("unable to allocate a native copy of the input"))?;
         input.extend_from_slice(borrowed);
     }
     drop(array);

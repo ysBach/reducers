@@ -21,7 +21,7 @@ fn snapshot<T: Copy + Element>(array: PyReadonlyArrayDyn<'_, T>, name: &str) -> 
     let mut values = Vec::new();
     values
         .try_reserve_exact(borrowed.len())
-        .map_err(|_| PyMemoryError::new_err(format!("unable to allocate {name} snapshot")))?;
+        .map_err(|_| PyMemoryError::new_err(format!("unable to allocate a copy of the {name}")))?;
     values.extend_from_slice(borrowed);
     Ok(values)
 }

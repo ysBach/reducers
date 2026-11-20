@@ -34,9 +34,12 @@ pub enum MeshEstimator {
     /// from all valid samples keep those within +- 5 deviations of that
     /// subset's mean; clip at the median +- 3 deviations until stable (at
     /// most 100 passes). The background is the [`ModeEstimator::Sex`] mode
-    /// and the RMS is the population standard deviation of the survivors.
+    /// and the RMS is the population standard deviation of the retained
+    /// samples.
     SExtractor {
-        /// Pearson factor (`>= 1`), SExtractor's `BACK_PEARSON` (`2.5`).
+        /// Factor `pearson` (`>= 1`) in Pearson's relation
+        /// `mode = pearson * median - (pearson - 1) * mean`, SExtractor's
+        /// `BACK_PEARSON` (`2.5`).
         pearson: f64,
     },
     /// One iterative clip as in [`ClipConfig`] (Astropy `SigmaClip`
@@ -45,7 +48,7 @@ pub enum MeshEstimator {
     SigmaClip {
         /// Clipping and background statistic.
         clip: ClipConfig,
-        /// RMS statistic of the survivors.
+        /// RMS statistic of the retained samples.
         rms: MeshRms,
     },
 }
@@ -129,8 +132,8 @@ pub enum MeshThreshold {
 #[non_exhaustive]
 pub enum MeshInterpolation {
     /// Natural cubic spline along each axis (tensor product). Nodes are at
-    /// mesh centers `(k + 0.5) * box - 0.5`, also for partial edge meshes;
-    /// outside the end nodes the end cubic continues.
+    /// mesh centers `(k + 0.5) * box - 0.5`, also for partial edge meshes.
+    /// Outside the end nodes, the cubic of the end segment is extrapolated.
     Spline,
     /// Two-dimensional interpolation compatible with sep background maps.
     SExtractor,
@@ -441,7 +444,7 @@ impl MeshBackground {
     /// Returns [`Error::InvalidConfiguration`] for a rank-0 shape, wrong
     /// entry counts, a zero box size, an even or zero filter size, or an
     /// invalid rule parameter. Returns [`Error::Overflow`] when the element
-    /// count, mesh count, or box volume overflows `usize`.
+    /// count, mesh count, or number of pixels in a box overflows `usize`.
     pub fn new(
         shape: &[usize],
         box_size: &[usize],

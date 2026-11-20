@@ -42,7 +42,9 @@ pub enum ClipStatistic {
     Mean,
     /// Median of the retained samples.
     Median,
-    /// Mode estimate with the given rule and Pearson factor (`>= 1`).
+    /// Mode estimate with the given rule and factor `pearson` (the `f64`,
+    /// `>= 1`) in Pearson's relation
+    /// `mode = pearson * median - (pearson - 1) * mean`.
     Mode(ModeEstimator, f64),
 }
 
@@ -161,23 +163,30 @@ pub enum RobustReduction {
     Mode {
         /// Mode rule.
         estimator: ModeEstimator,
-        /// Pearson factor (`>= 1`), SExtractor's `BACK_PEARSON`.
+        /// Factor `pearson` (`>= 1`) in Pearson's relation
+        /// `mode = pearson * median - (pearson - 1) * mean`, SExtractor's
+        /// `BACK_PEARSON`.
         pearson: f64,
         /// NaN and infinity handling.
         policy: SamplePolicy,
     },
-    /// Tukey biweight location, as in `astropy.stats.biweight_location`.
+    /// Tukey biweight location, as in `astropy.stats.biweight_location`: a
+    /// weighted mean about the median that gives zero weight to samples `c`
+    /// or more MADs from the median.
     BiweightLocation {
         /// Positive tuning constant (Astropy default `6.0`).
         c: f64,
         /// NaN and infinity handling.
         policy: SamplePolicy,
     },
-    /// Tukey biweight scale, as in `astropy.stats.biweight_scale`.
+    /// Tukey biweight scale, as in `astropy.stats.biweight_scale`: a robust
+    /// estimate of the standard deviation. Samples `c` or more MADs from the
+    /// median get zero weight in its sums.
     BiweightScale {
         /// Positive tuning constant (Astropy default `9.0`).
         c: f64,
-        /// Count only samples inside the biweight support.
+        /// Use as sample size only the number of samples less than `c` MADs
+        /// from the median (Astropy's `modify_sample_size`).
         modify_sample_size: bool,
         /// NaN and infinity handling.
         policy: SamplePolicy,

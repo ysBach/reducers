@@ -174,7 +174,8 @@ fn filter_offsets<T: Float>(
     Ok(())
 }
 
-/// Evaluate only masked windows, excluding every originally masked sample.
+/// Evaluate only the windows of masked pixels, and exclude every masked
+/// sample, including samples that this call repairs.
 pub(crate) fn repair_median<T: Float + Send + Sync>(
     data: &mut [T],
     config: &FilterConfig<T>,

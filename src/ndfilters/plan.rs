@@ -26,9 +26,10 @@ pub(crate) enum Modes {
 /// Neighborhood geometry: window shape, optional footprint, origin, and
 /// boundary modes.
 ///
-/// The conventions follow `scipy.ndimage`. Tap `k` along an axis reads
-/// input index `center + k - (size / 2 + origin)`. The defaults are origin
-/// `0` on every axis and [`BoundaryMode::Reflect`] on every axis.
+/// The conventions follow `scipy.ndimage`. Along each axis, window position
+/// `k` of the output at index `i` reads input index
+/// `i + k - (size / 2 + origin)`. The defaults are origin `0` on every axis
+/// and [`BoundaryMode::Reflect`] on every axis.
 ///
 /// # Examples
 ///
@@ -150,7 +151,7 @@ enum Kernel<T> {
 ///
 /// The separable kernels repeat these checks when they run. Checking here
 /// makes plan construction reject the same inputs as the direct path, with
-/// memory independent of the window volume.
+/// memory independent of the number of window elements.
 fn validate_rectangular(
     shape: &[usize],
     size: &[usize],
@@ -210,9 +211,10 @@ fn validate_rectangular(
 /// - [`Reduction::RollingMean`] needs a rectangular neighborhood. It uses
 ///   exact running sums and rounds once to `T`.
 /// - [`Reduction::HistogramMedian`] and [`Reduction::HistogramRank`] need a
-///   rectangular neighborhood. They rank the samples of each output block and
-///   slide a histogram of those ranks. The result equals
-///   [`Reduction::Median`] or [`Reduction::Rank`] bit for bit.
+///   rectangular neighborhood. They split the output into blocks. For each
+///   block, they replace the input samples that the block's windows read by
+///   their ranks, and slide a histogram of those ranks across the block. The
+///   result equals [`Reduction::Median`] or [`Reduction::Rank`] bit for bit.
 /// - All other cases visit each window directly.
 ///
 /// # Examples

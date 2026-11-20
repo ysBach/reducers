@@ -8,19 +8,25 @@ use crate::reducers_1d::median_valid_in_place;
 
 /// Rule used to estimate a mode from the mean, median, and spread.
 ///
-/// Every rule uses Pearson's relation `mode = pearson * median - (pearson - 1)
-/// * mean`; the caller supplies `pearson` (SExtractor's `BACK_PEARSON`).
+/// Every rule is based on Pearson's relation
+/// `mode = pearson * median - (pearson - 1) * mean`. The caller supplies
+/// `pearson` (SExtractor's `BACK_PEARSON`). Pearson's relation is an
+/// empirical link between the mode, median, and mean of a moderately skewed
+/// distribution (`pearson = 3` in its classic form).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ModeEstimator {
-    /// SExtractor mode: `2.5 median - 1.5 mean`, or the median when
-    /// `|mean - median| / std >= 0.3`, with population `std` (`ddof=0`);
-    /// the mean when `std == 0`. This is `backguess` in SExtractor's
-    /// `src/back.c` with the default `BACK_PEARSON = 2.5`.
+    /// SExtractor mode: Pearson's relation (`2.5 median - 1.5 mean` for
+    /// `pearson = 2.5`), or the median when `|mean - median| / std >= 0.3`,
+    /// with population `std` (`ddof=0`). It is the mean when `std == 0`.
+    /// This is `backguess` in SExtractor's `src/back.c` with the default
+    /// `BACK_PEARSON = 2.5`.
     Sex,
-    /// DAOPHOT MMM-style mode: `3 median - 2 mean`.
+    /// DAOPHOT MMM-style mode: Pearson's relation (`3 median - 2 mean` for
+    /// `pearson = 3`).
     Mmm,
-    /// IRAF-style mode: the mean when it is below the median, otherwise MMM.
+    /// IRAF-style mode: the mean when it is below the median, otherwise
+    /// Pearson's relation (as `Mmm`).
     Iraf,
 }
 
@@ -32,7 +38,8 @@ const SEXTRACTOR_SKEW_LIMIT: f64 = 0.3;
 ///
 /// `Mmm` and `Iraf` match astroimred's `_mode_from_stats`; `Sex` follows
 /// SExtractor's `backguess` (see [`ModeEstimator`]). Differences are formed as
-/// `median - mean` before scaling so equal bright summaries do not overflow.
+/// `median - mean` before scaling so large, nearly equal means and medians
+/// do not overflow.
 /// Returns NaN for no samples. `values` is reordered.
 pub(crate) fn mode_estimate(values: &mut [f64], estimator: ModeEstimator, pearson: f64) -> f64 {
     debug_assert!(values.iter().all(|value| value.is_finite()));

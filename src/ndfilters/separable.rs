@@ -49,7 +49,8 @@ impl Sample {
     }
 }
 
-/// Smooth along selected axes while carrying retained mass and exact counts.
+/// Smooth along selected axes while carrying the retained fraction of the
+/// weight and exact counts.
 /// Means stay within each retained neighborhood's range, even near f64::MAX.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn smooth_into<T: Float + Send + Sync>(
@@ -115,7 +116,7 @@ pub(crate) fn smooth_into<T: Float + Send + Sync>(
     }
     if min_count == 0 || min_count > support {
         return Err(Error::InvalidConfiguration(
-            "min_count exceeds positive kernel support",
+            "min_count must be between one and the number of positive-weight window positions",
         ));
     }
     if input.is_empty() {

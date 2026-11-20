@@ -1024,17 +1024,19 @@ impl<T: FilterFloat> SavitzkyGolay<T> {
     ///
     /// `cval` is the value outside the array for
     /// `FitBoundary::Pad(BoundaryMode::Constant)`. A NaN `cval` with
-    /// [`InvalidPolicy::Omit`] leaves exterior positions out of the fit.
+    /// [`InvalidPolicy::Omit`] leaves positions outside the array out of the
+    /// fit.
     ///
     /// # Errors
     ///
     /// Returns [`Error::InvalidConfiguration`] for a rank mismatch, an even
     /// window length, a degree not below its window length, a derivative
     /// outside the basis, a nonpositive or nonfinite `delta`, invalid
-    /// weights, an interp window longer than its axis, a `min_count` outside
-    /// one to the number of positive weights, or weights that leave the
-    /// full-window fit undetermined. Returns [`Error::LengthMismatch`] when
-    /// the weight count differs from the window volume.
+    /// weights, a [`FitBoundary::Interp`] window longer than its axis, a
+    /// `min_count` outside one to the number of positive weights, or weights
+    /// that leave the polynomial undetermined even with every window sample
+    /// present. Returns [`Error::LengthMismatch`] when the weight count
+    /// differs from the number of window elements.
     ///
     /// [`Error::InvalidConfiguration`]: crate::ndfilters::Error::InvalidConfiguration
     /// [`Error::LengthMismatch`]: crate::ndfilters::Error::LengthMismatch
@@ -1059,8 +1061,8 @@ impl<T: FilterFloat> SavitzkyGolay<T> {
         self.config.output_len == 0
     }
 
-    /// Full-window coefficients for the centered window, in C order with
-    /// the window shape.
+    /// Coefficients for the centered window with every sample present, in C
+    /// order with the window shape.
     ///
     /// Coefficient `k` multiplies the sample at offset `k - window / 2`, as
     /// correlation weights (`scipy.signal.savgol_coeffs(..., use="dot")` in

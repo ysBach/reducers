@@ -1,4 +1,4 @@
-"""Grey-scale morphology with flat structuring elements.
+"""Grey-scale morphology with flat structuring elements (window shapes with no weights).
 
 Erosion is `min_filter`. The functions here use it and `max_filter`.
 """
@@ -23,23 +23,29 @@ def grey_dilation(
     cval: float = 0.0,
     origin: int | tuple[int, ...] = 0,
 ) -> FloatArray:
-    """Dilate: take the maximum over the reflected structuring element.
+    """Dilate: take the maximum over the window reversed along every axis.
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis. A positive value moves the window toward higher
+        indices, the reverse of `min_filter`, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -50,9 +56,11 @@ def grey_dilation(
     -----
     Erosion needs no separate function: it is `min_filter`. This function
     matches `scipy.ndimage.grey_dilation` for flat structuring elements.
-    It reflects the footprint and negates the origin, then subtracts one
-    on even axes.
-    NaNs propagate.
+    To mirror the window, the function reverses the footprint along every axis
+    and passes ``-origin`` to `max_filter`, or ``-origin - 1`` on an axis with
+    an even window length, so that each mirrored offset is exactly the negated
+    original offset. This is why a positive `origin` moves this window toward
+    higher indices. NaNs propagate.
     """
     value = validate_array(array)
     shape, _, origins, _ = _normalize_window(size, footprint, origin, value.ndim)
@@ -75,23 +83,32 @@ def grey_opening(
     cval: float = 0.0,
     origin: int | tuple[int, ...] = 0,
 ) -> FloatArray:
-    """Open: erode, then dilate. Removes bright features smaller than the window.
+    """Open: erode (`min_filter`), then dilate (`grey_dilation`).
+
+    Opening removes bright features smaller than the window.
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis, used by the erosion and the dilation. A positive
+        value moves the erosion window toward lower indices and the dilation
+        window toward higher indices, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -123,23 +140,32 @@ def grey_closing(
     cval: float = 0.0,
     origin: int | tuple[int, ...] = 0,
 ) -> FloatArray:
-    """Close: dilate, then erode. Removes dark features smaller than the window.
+    """Close: dilate (`grey_dilation`), then erode (`min_filter`).
+
+    Closing removes dark features smaller than the window.
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis, used by the erosion and the dilation. A positive
+        value moves the erosion window toward lower indices and the dilation
+        window toward higher indices, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -176,18 +202,25 @@ def white_tophat(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis, used by the erosion and the dilation. A positive
+        value moves the erosion window toward lower indices and the dilation
+        window toward higher indices, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -197,8 +230,9 @@ def white_tophat(
     Notes
     -----
     Useful for removing a smooth background under compact bright sources.
-    Opposite infinities give NaN. This function performs morphology.
-    For the disk-shaped smoothing kernel Astropy calls a top-hat, use `kernels.tophat`.
+    Infinities can give NaN, for example ``inf - inf``. This top-hat is the
+    morphological transform. For the disk-shaped smoothing kernel that Astropy
+    calls a top-hat, use `kernels.tophat`.
     """
     value = validate_array(array)
     return value - grey_opening(
@@ -220,18 +254,25 @@ def black_tophat(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis, used by the erosion and the dilation. A positive
+        value moves the erosion window toward lower indices and the dilation
+        window toward higher indices, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -240,7 +281,7 @@ def black_tophat(
 
     Notes
     -----
-    Opposite infinities give NaN.
+    Infinities can give NaN, for example ``inf - inf``.
     """
     value = validate_array(array)
     return (
@@ -260,23 +301,30 @@ def morphological_gradient(
     cval: float = 0.0,
     origin: int | tuple[int, ...] = 0,
 ) -> FloatArray:
-    """Return dilation minus erosion: the local max-min range.
+    """Return dilation minus erosion (`grey_dilation` minus `min_filter`).
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis, used by the erosion and the dilation. A positive
+        value moves the erosion window toward lower indices and the dilation
+        window toward higher indices, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -285,7 +333,11 @@ def morphological_gradient(
 
     Notes
     -----
-    Opposite infinities give NaN.
+    For a window with odd lengths that is symmetric through its center, and
+    ``origin=0``, this is the range (maximum minus minimum) of each window.
+    Otherwise the dilation reads the window mirrored through its center, so
+    the two terms can read different samples. Infinities can give NaN, for
+    example ``inf - inf``.
     """
     value = validate_array(array)
     return grey_dilation(
@@ -309,18 +361,25 @@ def morphological_laplace(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Flat structuring element with the array's rank. Nonzero entries select
-        samples. Pass `size` or `footprint`, not both.
+        Flat structuring element (a window shape with no weights) with as
+        many dimensions as `array`. Nonzero entries select samples. Pass
+        `size` or `footprint`, not both.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value beyond `constant` boundaries. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. Default is `0`.
+        Window shift per axis, used by the erosion and the dilation. A positive
+        value moves the erosion window toward lower indices and the dilation
+        window toward higher indices, as in SciPy. Default is `0`.
 
     Returns
     -------
@@ -329,7 +388,8 @@ def morphological_laplace(
 
     Notes
     -----
-    Arithmetic uses the input dtype, as in SciPy. Infinities can give NaN.
+    Arithmetic uses the input dtype, as in SciPy. Results can differ from
+    `scipy.ndimage.morphological_laplace` by rounding. Infinities can give NaN.
     """
     value = validate_array(array)
     return (

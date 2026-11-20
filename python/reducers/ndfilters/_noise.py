@@ -71,21 +71,26 @@ def convolve_variance(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` data, rank one or higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     noise : array-like
         Per-pixel variance, or inverse variance when `noise_type` is
         ``"inverse_variance"``, with the shape of `array`. Cast to the dtype
         of `array`.
     weights : array-like
-        Finite real coefficients with the input rank, as in `convolve`.
+        Finite real coefficients with as many dimensions as `array`, as in
+        `convolve`.
     mode : str or tuple of str, optional
-        Boundary mode per input axis, as in `convolve`. Default is
+        Boundary mode per input axis, as in `median_filter`. Default is
         ``"reflect"``.
     cval : float, optional
-        Constant boundary value. Constant-boundary samples have zero variance.
-        Default is ``0.0``.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        These padded samples have zero variance. Default is ``0.0``.
     origin : int or tuple of int, optional
-        Kernel anchor offset as in `convolve`. Default is ``0``.
+        Shift of the kernel center per axis, as in `convolve`. Default is
+        ``0``.
     correlate : bool, optional
         Use the orientation of `correlate` instead of `convolve`. Default is
         `False`.
@@ -101,15 +106,18 @@ def convolve_variance(
 
     Notes
     -----
-    For independent noise with variance ``v[p]`` at pixel ``p``, the output
-    ``y = sum_j w[j] x[j]`` has variance ``sum_p c[p]**2 v[p]``. Here
-    ``c[p]`` adds the weights of all taps that read pixel ``p``. Boundary
-    modes other than ``"constant"`` can read one pixel through several taps.
+    Window element ``j`` (one kernel weight) has weight ``w[j]`` and reads the
+    sample ``x[j]``. For independent noise with variance ``v[p]`` at pixel
+    ``p``, the output ``y = sum_j w[j] x[j]`` has variance
+    ``sum_p u[p]**2 v[p]``. Here ``u[p]`` is the sum of the weights of all
+    window elements that read pixel ``p``. Boundary modes other than
+    ``"constant"`` can read one pixel through several window elements.
 
-    NaN data propagate to both outputs. Noise that is NaN or negative gives a
-    NaN variance and leaves `output` unchanged. Infinite variance (inverse
-    variance ``0``) on a nonzero tap gives an infinite variance. Infinite data
-    give an infinite `output` with a finite variance.
+    NaN data propagate to both outputs. Noise that is NaN or negative under a
+    nonzero weight gives a NaN variance and leaves `output` unchanged.
+    Infinite variance (inverse variance ``0``) under a nonzero weight gives an
+    infinite variance. Infinite data give an infinite `output` with a finite
+    variance.
     """
     arguments = _kernel_arguments(array, weights, mode, cval, origin)
     filtering = arguments.filtering
@@ -150,29 +158,36 @@ def nanconvolve_variance(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` data.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     noise : array-like
         Per-pixel variance, or inverse variance when `noise_type` is
         ``"inverse_variance"``, with the shape of `array`. Cast to the dtype
         of `array`.
     weights : array-like
-        Finite nonnegative coefficients with the input rank and at least one
-        positive entry, as in `nanconvolve`.
+        Finite nonnegative coefficients with as many dimensions as `array`
+        and at least one positive entry, as in `nanconvolve`.
     mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is ``"reflect"``.
+        Boundary mode per input axis, as in `median_filter`. Default is
+        ``"reflect"``.
     cval : float, optional
-        Constant boundary value. Constant-boundary samples have zero variance.
-        Use ``cval=np.nan`` with ``mode="constant"`` to omit them. Default is
-        ``0.0``.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        These padded samples have zero variance. Use ``cval=np.nan`` with
+        ``mode="constant"`` to omit them. Default is ``0.0``.
     origin : int or tuple of int, optional
-        Kernel anchor offset as in `convolve`. Default is ``0``.
+        Shift of the kernel center per axis, as in `convolve`. Default is
+        ``0``.
     correlate : bool, optional
         Use the orientation of `nancorrelate`. Default is `False`.
     ignore_inf : bool, optional
         Also omit samples with infinite data. Default is `False`.
     min_count : int, optional
-        Required retained positive-weight samples, between ``1`` and the
-        positive kernel support. Default is ``1``.
+        Minimum number of retained samples with positive weight, between
+        ``1`` and the number of positive weights. Where fewer remain, both
+        outputs are NaN. Padded samples count toward `min_count` like other
+        samples. Default is ``1``.
     noise_type : {"variance", "inverse_variance"}, optional
         Meaning of `noise`. Default is ``"variance"``.
 
@@ -185,9 +200,11 @@ def nanconvolve_variance(
 
     Notes
     -----
-    Over the retained samples, ``y = sum_j w[j] x[j] / W`` with
-    ``W = sum_j w[j]``, and ``var(y) = sum_p c[p]**2 v[p] / W**2``, where
-    ``c[p]`` adds the weights of all taps that read pixel ``p``.
+    Window element ``j`` (one kernel weight) has weight ``w[j]`` and reads the
+    sample ``x[j]``. Pixel ``p`` has variance ``v[p]``. Over the retained
+    samples, ``y = sum_j w[j] x[j] / W`` with ``W = sum_j w[j]``, and
+    ``var(y) = sum_p u[p]**2 v[p] / W**2``. Here ``u[p]`` is the sum of the
+    weights of all window elements that read pixel ``p``.
 
     A sample is retained when its data are not NaN (and not infinite with
     `ignore_inf`) and its variance is finite and nonnegative. Thus NaN or
@@ -240,33 +257,43 @@ def matched_filter(
 ) -> MatchedFilterResult:
     """Fit a template amplitude at every position and map its significance.
 
+    This is a matched filter: it correlates the data with the expected signal
+    shape, `template`, to find that shape in noise.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` data, for example a
-        background-subtracted image.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension, for example a background-subtracted image. Views that are not
+        C-contiguous, such as ``x[::2]``, are copied first. Other dtypes and byte orders
+        raise `TypeError`, and unaligned arrays raise `ValueError`.
     noise : array-like
         Per-pixel variance, or inverse variance when `noise_type` is
         ``"inverse_variance"``, with the shape of `array`. Cast to the dtype
         of `array`.
     template : array-like
-        Finite real template, such as a PSF image, with the input rank and at
-        least one nonzero entry. It is correlated, so it keeps its
-        orientation.
+        Finite real template, such as a point-spread function (PSF) image,
+        with as many dimensions as `array` and at least one nonzero entry.
+        It is correlated, so it keeps its orientation.
     mode : str or tuple of str, optional
-        Boundary mode per input axis. Default is ``"reflect"``.
+        Boundary mode per input axis, as in `median_filter`. Default is
+        ``"reflect"``.
     cval : float, optional
-        Constant boundary value. Constant-boundary samples have zero variance.
-        Default is ``0.0``.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        These padded samples have zero variance. Default is ``0.0``.
     origin : int or tuple of int, optional
-        Template anchor offset as in `correlate`. Default is ``0``.
+        Shift of the template center per axis, as for the kernel center in
+        `correlate`. Default is ``0``.
     weighting : {"inverse_variance", "kernel"}, optional
-        Coefficients ``template / variance`` (default) or ``template``.
+        Coefficients ``template / v`` (default), where ``v`` is the noise
+        variance from `noise`, or ``template`` alone (``"kernel"``).
     ignore_inf : bool, optional
         Also omit samples with infinite data. Default is `False`.
     min_count : int, optional
-        Required retained nonzero-template samples, between ``1`` and the
-        number of nonzero template entries. Default is ``1``.
+        Minimum number of retained samples under nonzero template entries,
+        between ``1`` and the number of nonzero template entries. Where fewer
+        remain, `snr`, `amplitude`, and `variance` are NaN. Padded samples
+        count toward `min_count` like other samples. Default is ``1``.
     noise_type : {"variance", "inverse_variance"}, optional
         Meaning of `noise`. Default is ``"variance"``.
 
@@ -278,27 +305,31 @@ def matched_filter(
 
     Notes
     -----
-    With coefficients ``a[j]`` equal to ``w[j] / v[j]`` (inverse-variance
+    Window element ``j`` (one template position) has template value ``w[j]``
+    and reads the sample ``x[j]`` with noise variance ``v[j]``. With
+    coefficients ``a[j]`` equal to ``w[j] / v[j]`` (inverse-variance
     weighting) or ``w[j]`` (kernel weighting), over retained samples:
 
-    - ``N = sum_j a[j] x[j]``;
-    - ``amplitude = N / S`` with ``S = sum_j w[j] a[j]``;
-    - ``variance = Var(N) / S**2`` with ``Var(N) = sum_p c[p]**2 v[p]``,
-      where ``c[p]`` adds the coefficients of all taps that read pixel ``p``;
-    - ``snr = N / sqrt(Var(N))``.
+    - ``N = sum_j a[j] x[j]`` and ``S = sum_j w[j] a[j]``.
+    - `amplitude` is ``N / S``.
+    - `variance`, the variance of `amplitude`, is ``Var(N) / S**2``, with
+      ``Var(N) = sum_p u[p]**2 v[p]``. Here ``u[p]`` is the sum of the
+      coefficients of all window elements that read pixel ``p``.
+    - `snr` is ``N / sqrt(Var(N))``.
 
     If the data equal ``A * template`` plus independent zero-mean noise,
     `amplitude` is an unbiased estimate of ``A``. With inverse-variance
     weighting, it is the minimum-variance linear unbiased estimate, and
-    `variance` equals ``1 / S`` away from boundary repeats. With uniform
-    variance, both weightings give the same `snr`, except with
-    ``mode="constant"`` and a finite `cval`: kernel weighting keeps the exact
-    padding samples, and inverse-variance weighting omits them.
+    `variance` equals ``1 / S`` where no pixel is read through more than one
+    window element. With uniform variance, both weightings give the same
+    `snr`, except with ``mode="constant"`` and a finite `cval`: kernel
+    weighting keeps the padded samples, which have zero variance, and
+    inverse-variance weighting omits them.
 
     NaN data, NaN or negative noise, and infinite variance (inverse variance
     ``0``) omit the sample. Inverse-variance weighting also omits samples with
-    zero variance, whose weight would be infinite; this includes
-    constant-boundary samples.
+    zero variance, whose weight would be infinite. This includes the padded
+    samples of ``mode="constant"``.
     """
     arguments = _kernel_arguments(
         array, template, mode, cval, origin, ignore_inf=ignore_inf, min_count=min_count
@@ -307,7 +338,9 @@ def matched_filter(
     if support == 0:
         raise ValueError("template must have a nonzero entry")
     if not 1 <= arguments.min_count <= support:
-        raise ValueError("min_count must be between 1 and the nonzero template support")
+        raise ValueError(
+            "min_count must be between 1 and the number of nonzero template entries"
+        )
     if weighting not in _WEIGHTINGS:
         raise ValueError(f"weighting must be one of {_WEIGHTINGS}")
     filtering = arguments.filtering

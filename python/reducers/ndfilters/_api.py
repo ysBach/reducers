@@ -98,37 +98,50 @@ def median_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, in array indices. A positive value moves the
+        window toward lower indices, as in SciPy. `0` centers odd windows and
+        puts the extra window element of even windows on the lower-index side.
+        Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges. A scalar broadcasts to every axis. Default is `'reflect'`. The
+        names and rules match ``scipy.ndimage``. For the input ``a b c d``, with
+        ``|`` at the array edges:
+
+        - `'reflect'` mirrors about the edge: ``d c b a | a b c d | d c b a``.
+        - `'mirror'` mirrors about the edge sample: ``d c b | a b c d | c b a``.
+        - `'nearest'` repeats the edge sample: ``a a a | a b c d | d d d``.
+        - `'wrap'` repeats the array: ``a b c d | a b c d | a b c d``.
+        - `'constant'` uses ``k`` = `cval`: ``k k k | a b c d | k k k``.
     cval : float, optional
-        Value used beyond `constant` boundaries. It is cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
     method : {'direct', 'sortnet', 'histogram'}, optional
         `'direct'` (default) selects each window's median independently.
-        `'sortnet'` uses an exact comparator network with the same results,
-        including even windows, footprints, and shifted origins.
+        `'sortnet'` uses an exact comparator network (a fixed sequence of
+        compare-and-swap steps that does not depend on the data) with the same
+        results, including even windows, footprints, and shifted origins.
         `'histogram'` slides a histogram of sample ranks with the same
         results. It requires `size` and rejects `footprint`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype.
 
     Notes
     -----
@@ -136,15 +149,17 @@ def median_filter(
     samples gives the midpoint of the two middle values. SciPy's
     `median_filter` returns the upper one instead.
 
-    `'sortnet'` preserves the direct method's numerical semantics. It uses a
-    comparator network and buffers samples across interior row runs, which can
-    need more memory than `'direct'`.
+    `'sortnet'` preserves the direct method's numerical semantics. Along the
+    last axis, it processes each run of consecutive outputs whose windows lie
+    fully inside the array together, and stores the samples of all windows in
+    that run. This can need more memory than `'direct'`.
 
-    `'histogram'` also preserves these semantics. It sorts the samples of each
-    output block once, then updates a histogram of their ranks as the window
-    moves. Its cost per output is proportional to the window volume divided
-    by the largest window side, for example `2 * k` updates for a `k x k`
-    window. No method is fastest for every window.
+    `'histogram'` also preserves these semantics. It splits the output into
+    rectangular blocks. Once for each block, it sorts the input samples that
+    the block's windows read. Then it updates a histogram of their ranks as the
+    window moves. Its cost per output is proportional to the number of window
+    elements divided by the largest window length, for example `2 * k`
+    updates for a `k x k` window. No method is fastest for every window.
     """
     arguments = validate_filter_arguments(
         array, size, mode, cval, footprint=footprint, origin=origin, min_count=1
@@ -169,33 +184,39 @@ def nanmedian_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It follows the same omission
-        policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples required for a result. Default is `1`.
+        Minimum number of retained samples required for a result. Retained
+        samples are the samples in the window that are not omitted. Default is
+        `1`.
     method : {'direct', 'sortnet', 'histogram'}, optional
         `'direct'` (default) selects each window's median independently.
-        `'sortnet'` uses an exact comparator network with the same omission
-        rules and results, including footprints and shifted origins.
+        `'sortnet'` uses an exact comparator network (a fixed sequence of
+        compare-and-swap steps that does not depend on the data) with the same
+        omission rules and results, including footprints and shifted origins.
         `'histogram'` slides a histogram of sample ranks with the same
         omission rules and results. It requires `size` and rejects
         `footprint`.
@@ -203,17 +224,21 @@ def nanmedian_filter(
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Positions below `min_count` contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Positions with fewer than `min_count` retained
+        samples contain canonical NaN (bit pattern ``0x7fc00000`` for
+        `float32`, ``0x7ff8000000000000`` for `float64`).
 
     Notes
     -----
-    This function always omits NaNs. It is not a drop-in SciPy replacement.
+    This function always omits NaNs. Padded samples count toward `min_count`
+    like other samples. It is not a drop-in SciPy replacement.
     SciPy's median filter does not expose these omission semantics.
-    All methods preserve the same retained-count, midpoint, and signed-zero
-    rules. `'sortnet'` uses more scratch memory for interior row runs.
-    `'histogram'` cost per output is proportional to the window volume
-    divided by the largest window side. No method is fastest for every window.
+    All methods apply the same `min_count`, midpoint, and signed-zero rules.
+    `'sortnet'` needs extra working memory where consecutive windows along the
+    last axis lie fully inside the array. `'histogram'` cost per output is
+    proportional to the number of window elements divided by the largest
+    window length. No method is fastest for every window.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
         raise TypeError("ignore_inf must be a boolean")
@@ -240,28 +265,32 @@ def mean_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It is cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
 
     method : {'direct', 'separable', 'boxcar'}, optional
-        `'direct'` (default) averages each window in one compensated pass.
+        `'direct'` (default) averages each window in one pass with compensated
+        summation (Neumaier's method, which keeps a running correction for
+        rounding error).
         `'separable'` averages one axis at a time, costing about the sum of the
         window lengths per pixel instead of their product. It needs an odd
         `size`, no `footprint`, and `origin=0`, and can differ from `'direct'` in
@@ -273,23 +302,28 @@ def mean_filter(
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype.
 
     Notes
     -----
     NaNs propagate only to windows containing them. Infinities of one sign
-    produce that infinity. Opposite signs produce canonical NaN. With
-    `method='direct'`, finite values use compensated `float64` accumulation
-    and overflow rescaling, with one final cast to the input dtype.
-    Subnormal contributions can underflow in
-    overflow rescaling. Exact rounding is not guaranteed. Zero sums are `+0.0`.
+    produce that infinity. Opposite signs produce canonical NaN (bit pattern
+    ``0x7fc00000`` for `float32`, ``0x7ff8000000000000`` for `float64`). With
+    `method='direct'`, finite values are summed in `float64` with compensated
+    summation, with one final cast to the input dtype. If the `float64` sum
+    overflows, the filter sums again with every value divided by a power of
+    two. Values that become subnormal after this division can lose precision.
+    Exact rounding is not guaranteed. Zero sums are `+0.0`.
 
-    With `size` this is a boxcar (uniform) filter. `'direct'` evaluates each
-    window independently in C order. `'boxcar'` keeps two full-image exact
-    accumulator arrays plus support counts. Its memory depends on the input's
-    exponent range and window support. Neither method is universally faster.
-    Results for each method are independent of thread count.
+    For finite input with `size`, every `method` matches
+    ``scipy.ndimage.uniform_filter`` up to rounding. `'direct'` evaluates each
+    window independently in C order. `'boxcar'` stores two exact sums and two
+    count records per input element. A count record holds the numbers of
+    finite, NaN, positive-infinite, and negative-infinite samples. Each exact
+    sum uses more 64-bit words when the input spans a wider range of binary
+    exponents or the window has more elements. Neither method is universally
+    faster. Results for each method are independent of thread count.
     """
     arguments = validate_filter_arguments(
         array, size, mode, cval, footprint=footprint, origin=origin, min_count=1
@@ -319,32 +353,39 @@ def nanmean_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It follows the same omission
-        policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples required for a result. Default is `1`.
+        Minimum number of retained samples required for a result. Retained
+        samples are the samples in the window that are not omitted. Default is
+        `1`.
 
     method : {'direct', 'separable', 'boxcar'}, optional
-        `'direct'` (default) averages each window in one compensated pass.
+        `'direct'` (default) averages each window in one pass with compensated
+        summation (Neumaier's method, which keeps a running correction for
+        rounding error).
         `'separable'` averages one axis at a time, costing about the sum of the
         window lengths per pixel instead of their product. It needs an odd
         `size`, no `footprint`, and `origin=0`, and can differ from `'direct'` in
@@ -356,17 +397,20 @@ def nanmean_filter(
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Positions below `min_count` contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Positions with fewer than `min_count` retained
+        samples contain canonical NaN (bit pattern ``0x7fc00000`` for
+        `float32`, ``0x7ff8000000000000`` for `float64`).
 
     Notes
     -----
-    NaNs are always omitted, without warnings for empty neighborhoods. Retained
-    infinities of one sign produce that infinity. Opposite signs produce
-    canonical NaN. Boundary repetitions and `cval` count as separate samples.
-    Accumulation, rounding, memory, and computational cost follow `mean_filter`.
-    The filter retains finite hot or dead pixels. NaN omission does not identify
-    bad pixels.
+    NaNs are always omitted. A window with fewer than `min_count` retained
+    samples gives NaN without a warning. Retained infinities of one sign
+    produce that infinity. Opposite signs produce canonical NaN. Padded samples
+    count toward `min_count` like other samples. Accumulation, rounding,
+    memory, and computational cost follow `mean_filter`. Finite bad pixels,
+    such as hot pixels (always bright) and dead pixels (no response), are
+    retained. Set them to NaN to omit them.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
         raise TypeError("ignore_inf must be a boolean")
@@ -399,37 +443,40 @@ def min_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It is cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype.
 
     Notes
     -----
-    NaNs propagate as canonical NaN only to windows containing them. Infinities
-    participate. Extrema use total ordering, with `-0.0` below `+0.0`, so a
-    minimum over both signed zeros is `-0.0`.
+    NaNs propagate as canonical NaN (bit pattern ``0x7fc00000`` for `float32`,
+    ``0x7ff8000000000000`` for `float64`) only to windows containing them.
+    Infinities participate. Extrema use total ordering, with `-0.0` below
+    `+0.0`, so a minimum over both signed zeros is `-0.0`.
     """
     arguments = validate_filter_arguments(
         array, size, mode, cval, footprint=footprint, origin=origin, min_count=1
@@ -451,37 +498,40 @@ def max_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It is cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype.
 
     Notes
     -----
-    NaNs propagate as canonical NaN only to windows containing them. Infinities
-    participate. Extrema use total ordering, with `-0.0` below `+0.0`, so a
-    maximum over both signed zeros is `+0.0`.
+    NaNs propagate as canonical NaN (bit pattern ``0x7fc00000`` for `float32`,
+    ``0x7ff8000000000000`` for `float64`) only to windows containing them.
+    Infinities participate. Extrema use total ordering, with `-0.0` below
+    `+0.0`, so a maximum over both signed zeros is `+0.0`.
     """
     arguments = validate_filter_arguments(
         array, size, mode, cval, footprint=footprint, origin=origin, min_count=1
@@ -505,43 +555,48 @@ def nanmin_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries, cast to the input dtype.
-        It follows the same omission policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples required for a result, between `1` and the
-        number of window elements. Default is `1`.
+        Minimum number of retained samples required for a result, between `1`
+        and the number of window elements. Retained samples are the samples in
+        the window that are not omitted. Default is `1`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Positions below `min_count` contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Positions with fewer than `min_count` retained
+        samples contain canonical NaN (bit pattern ``0x7fc00000`` for
+        `float32`, ``0x7ff8000000000000`` for `float64`).
 
     Notes
     -----
     NaNs are always omitted. Retained infinities participate. Extrema use total
     ordering, with `-0.0` below `+0.0`, so a minimum over both signed zeros is
-    `-0.0`. Boundary repetitions and retained `cval` values count as separate
-    samples toward `min_count`.
+    `-0.0`. Padded samples count toward `min_count` like other samples.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
         raise TypeError("ignore_inf must be a boolean")
@@ -567,43 +622,48 @@ def nanmax_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries, cast to the input dtype.
-        It follows the same omission policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples required for a result, between `1` and the
-        number of window elements. Default is `1`.
+        Minimum number of retained samples required for a result, between `1`
+        and the number of window elements. Retained samples are the samples in
+        the window that are not omitted. Default is `1`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Positions below `min_count` contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Positions with fewer than `min_count` retained
+        samples contain canonical NaN (bit pattern ``0x7fc00000`` for
+        `float32`, ``0x7ff8000000000000`` for `float64`).
 
     Notes
     -----
     NaNs are always omitted. Retained infinities participate. Extrema use total
     ordering, with `-0.0` below `+0.0`, so a maximum over both signed zeros is
-    `+0.0`. Boundary repetitions and retained `cval` values count as separate
-    samples toward `min_count`.
+    `+0.0`. Padded samples count toward `min_count` like other samples.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
         raise TypeError("ignore_inf must be a boolean")
@@ -628,53 +688,58 @@ def var_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It is cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
     ddof : int, optional
-        Nonnegative degrees of freedom subtracted from the sample count in
-        the variance divisor. Accepts the integer-index protocol, excluding
-        booleans, and must fit the native unsigned index type. Default is `0`.
+        Degrees of freedom. The variance divisor is ``n - ddof``, where ``n`` is
+        the number of samples in the window. A nonnegative integer, not `bool`.
+        Default is `0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Windows containing NaN or infinity, or with sample count
-        less than or equal to `ddof`, contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Windows containing NaN or infinity, or with
+        sample count less than or equal to `ddof`, contain canonical NaN (bit
+        pattern ``0x7fc00000`` for `float32`, ``0x7ff8000000000000`` for
+        `float64`).
 
     Raises
     ------
     TypeError
-        If `ddof` is a boolean or does not support the integer-index protocol.
+        If `ddof` is a boolean or ``operator.index(ddof)`` raises `TypeError`.
     ValueError
         If `ddof` is negative.
     OverflowError
-        If `ddof` exceeds the native unsigned index range.
+        If `ddof` exceeds ``np.iinfo(np.uintp).max``.
 
     Notes
     -----
     Finite values use stable `float64` accumulation with one final cast to the
-    input dtype. Boundary repetitions and `cval` count as separate samples.
-    NaNs and infinities affect only windows containing them. The result measures
-    local scatter, including spatial structure. It is not a measurement-noise
-    estimate. A variance outside the output dtype's range can overflow.
+    input dtype. Padded samples count toward ``n`` like other samples. NaNs and
+    infinities affect only windows containing them. The result measures local
+    scatter, including spatial structure. It is not a measurement-noise
+    estimate. A variance
+    outside the output dtype's range can overflow.
     """
     arguments = validate_filter_arguments(
         array,
@@ -704,54 +769,58 @@ def std_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries. It is cast to the input dtype.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.
     ddof : int, optional
-        Nonnegative degrees of freedom subtracted from the sample count in
-        the variance divisor before taking its square root. Accepts the
-        integer-index protocol, excluding booleans, and must fit the native
-        unsigned index type. Default is `0`.
+        Degrees of freedom. The variance divisor is ``n - ddof`` before the
+        square root, where ``n`` is the number of samples in the window. A
+        nonnegative integer, not `bool`. Default is `0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Windows containing NaN or infinity, or with sample count
-        less than or equal to `ddof`, contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Windows containing NaN or infinity, or with
+        sample count less than or equal to `ddof`, contain canonical NaN (bit
+        pattern ``0x7fc00000`` for `float32`, ``0x7ff8000000000000`` for
+        `float64`).
 
     Raises
     ------
     TypeError
-        If `ddof` is a boolean or does not support the integer-index protocol.
+        If `ddof` is a boolean or ``operator.index(ddof)`` raises `TypeError`.
     ValueError
         If `ddof` is negative.
     OverflowError
-        If `ddof` exceeds the native unsigned index range.
+        If `ddof` exceeds ``np.iinfo(np.uintp).max``.
 
     Notes
     -----
     Finite values use stable `float64` accumulation with one final cast to the
-    input dtype. Boundary repetitions and `cval` count as separate samples.
-    NaNs and infinities affect only windows containing them. The result measures
-    local scatter, including spatial structure. It is not a measurement-noise
-    estimate. A standard deviation outside the output dtype's range can overflow.
+    input dtype. Padded samples count toward ``n`` like other samples. NaNs and
+    infinities affect only windows containing them. The result measures local
+    scatter, including spatial structure. It is not a measurement-noise
+    estimate. A standard
+    deviation outside the output dtype's range can overflow.
     """
     arguments = validate_filter_arguments(
         array,
@@ -783,58 +852,63 @@ def nanvar_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries, cast to the input dtype.
-        It follows the same omission policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ddof : int, optional
-        Nonnegative degrees of freedom subtracted from the retained sample
-        count in the variance divisor. Accepts the integer-index protocol,
-        excluding booleans, and must fit the native unsigned index type.
-        Default is `0`.
+        Degrees of freedom. The variance divisor is ``n - ddof``, where ``n`` is
+        the number of retained samples (samples in the window that are not
+        omitted). A nonnegative integer, not `bool`. Default is `0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples required for a result, between `1` and the
-        number of window elements. Default is `1`.
+        Minimum number of retained samples required for a result, between `1`
+        and the number of window elements. Default is `1`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Windows retaining infinity, fewer than `min_count` samples,
-        or a sample count less than or equal to `ddof`, contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Windows retaining infinity, fewer than
+        `min_count` samples, or a sample count less than or equal to `ddof`,
+        contain canonical NaN (bit pattern ``0x7fc00000`` for `float32`,
+        ``0x7ff8000000000000`` for `float64`).
 
     Raises
     ------
     TypeError
-        If `ddof` is a boolean or does not support the integer-index protocol.
+        If `ddof` is a boolean or ``operator.index(ddof)`` raises `TypeError`.
     ValueError
         If `ddof` is negative.
     OverflowError
-        If `ddof` exceeds the native unsigned index range.
+        If `ddof` exceeds ``np.iinfo(np.uintp).max``.
 
     Notes
     -----
     NaNs are always omitted. Finite values use stable `float64` accumulation
-    with one final cast to the input dtype. Boundary repetitions and retained
-    `cval` values count as separate samples. The result measures local scatter,
-    including spatial structure. It is not a measurement-noise estimate.
+    with one final cast to the input dtype. Padded samples count toward
+    `min_count` and ``n`` like other samples. The result measures local
+    scatter, including spatial structure. It is not a measurement-noise
+    estimate.
     A variance outside the output dtype's range can overflow.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
@@ -871,58 +945,64 @@ def nanstd_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     size : int or tuple of int, optional
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Use it for
         disks, rings, or other non-rectangular windows, for example
-        ``kernels.tophat(2, ndim=2)``. Pass `size` or `footprint`, not both.
+        ``kernels.tophat(radius=2, ndim=2)``. Pass `size` or `footprint`, not both.
     origin : int or tuple of int, optional
-        Window shift per axis, as in SciPy. `0` centers odd windows.
-        Positive values move the window toward lower indices. Default is `0`.
+        Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. A scalar broadcasts to every axis. Default is
-        `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. A scalar broadcasts to every axis. Default
+        is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries, cast to the input dtype.
-        It follows the same omission policy as input values. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ddof : int, optional
-        Nonnegative degrees of freedom subtracted from the retained sample
-        count in the variance divisor before taking its square root. Accepts
-        the integer-index protocol, excluding booleans, and must fit the native
-        unsigned index type. Default is `0`.
+        Degrees of freedom. The variance divisor is ``n - ddof`` before the
+        square root, where ``n`` is the number of retained samples (samples in
+        the window that are not omitted). A nonnegative integer, not `bool`.
+        Default is `0`.
     ignore_inf : bool, optional
         Omit positive and negative infinity when `True`. Default is `False`.
     min_count : int, optional
-        Minimum retained samples required for a result, between `1` and the
-        number of window elements. Default is `1`.
+        Minimum number of retained samples required for a result, between `1`
+        and the number of window elements. Default is `1`.
 
     Returns
     -------
     numpy.ndarray
-        New owned, writable, aligned, C-contiguous array with the input shape
-        and dtype. Windows retaining infinity, fewer than `min_count` samples,
-        or a sample count less than or equal to `ddof`, contain canonical NaN.
+        New writable, aligned, C-contiguous array that owns its data, with the
+        input shape and dtype. Windows retaining infinity, fewer than
+        `min_count` samples, or a sample count less than or equal to `ddof`,
+        contain canonical NaN (bit pattern ``0x7fc00000`` for `float32`,
+        ``0x7ff8000000000000`` for `float64`).
 
     Raises
     ------
     TypeError
-        If `ddof` is a boolean or does not support the integer-index protocol.
+        If `ddof` is a boolean or ``operator.index(ddof)`` raises `TypeError`.
     ValueError
         If `ddof` is negative.
     OverflowError
-        If `ddof` exceeds the native unsigned index range.
+        If `ddof` exceeds ``np.iinfo(np.uintp).max``.
 
     Notes
     -----
     NaNs are always omitted. Finite values use stable `float64` accumulation
-    with one final cast to the input dtype. Boundary repetitions and retained
-    `cval` values count as separate samples. The result measures local scatter,
-    including spatial structure. It is not a measurement-noise estimate.
+    with one final cast to the input dtype. Padded samples count toward
+    `min_count` and ``n`` like other samples. The result measures local
+    scatter, including spatial structure. It is not a measurement-noise
+    estimate.
     A standard deviation outside the output dtype's range can overflow.
     """
     if not isinstance(ignore_inf, (bool, np.bool_)):
@@ -958,8 +1038,10 @@ def rank_filter(
     Parameters
     ----------
     array : array-like
-        Dense, aligned array with native-endian `float32` or `float64` dtype
-        and rank one or higher. The function rejects unaligned arrays.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     rank : int
         Zero-based position in ascending order. `0` is the minimum. Negative
         values count from the maximum (`-1`), as in SciPy. It must satisfy
@@ -968,16 +1050,17 @@ def rank_filter(
         Rectangular window size. A scalar broadcasts to every axis. A tuple
         has one entry per axis. Default is `3` when `footprint` is `None`.
     footprint : array-like, optional
-        Window with the array's rank. The function uses positions where
+        Window with as many dimensions as `array`. The function uses positions where
         `footprint` is nonzero. Pass `size` or
         `footprint`, not both.
     origin : int or tuple of int, optional
         Window shift per axis, as in `median_filter`. Default is `0`.
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
-        Boundary mode per axis. Default is `'reflect'`.
+        Boundary mode per axis. It sets the padded samples beyond the array
+        edges, as in `median_filter`. Default is `'reflect'`.
     cval : float, optional
-        Value used beyond `constant` boundaries, cast to the input dtype.
-        Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input
+        dtype. Default is `0.0`.
     method : {'direct', 'histogram'}, optional
         `'direct'` (default) selects each window's value independently.
         `'histogram'` slides a histogram of sample ranks with the same
@@ -987,7 +1070,7 @@ def rank_filter(
     Returns
     -------
     numpy.ndarray
-        New owned, C-contiguous array with the input shape and dtype.
+        New C-contiguous array that owns its data, with the input shape and dtype.
 
     Notes
     -----

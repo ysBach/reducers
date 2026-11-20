@@ -196,7 +196,7 @@ pub(crate) fn fixpix_mean<'py>(
     let mut coefficients = Vec::new();
     coefficients
         .try_reserve_exact(weights.len())
-        .map_err(|_| PyMemoryError::new_err("unable to allocate kernel snapshot"))?;
+        .map_err(|_| PyMemoryError::new_err("unable to allocate a copy of the kernel"))?;
     // Logical C order, independent of the weights' memory layout.
     coefficients.extend(weights.as_array().iter().copied());
     drop(weights);

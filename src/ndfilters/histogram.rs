@@ -1,19 +1,25 @@
 //! Exact sliding-window median and rank for rectangular windows.
 //!
-//! The output is split into rectangular blocks. For each block, the kernel
-//! gathers the input support (the block plus the window halo, through the
-//! boundary modes) and sorts the retained samples in IEEE total order. Each
-//! sample is then replaced by its rank inside the block. The window visits the
-//! block's outputs in boustrophedon order, so every step moves the window by
-//! one position along one axis. A step removes one face of the window and
-//! adds the opposite face to a bit histogram over the block ranks. A count per
-//! group of 4096 ranks makes each order-statistic query a short scan.
+//! The output is split into rectangular blocks. For each block, the filter
+//! collects the block's input region: every input sample that the block's
+//! windows read. Along each axis, the input region is the block length plus
+//! the window size minus one, and the boundary modes supply samples outside
+//! the array.
+//! The filter sorts the retained samples in IEEE total order. Each sample is
+//! then replaced by its rank inside the block. The window visits the block's
+//! outputs in boustrophedon (back-and-forth) order, so every step moves the
+//! window by one position along one axis. A step removes one face of the
+//! window and adds the opposite face to a bit histogram over the block ranks.
+//! A count per group of 4096 ranks makes each order-statistic query a short
+//! scan.
 //!
-//! A step along `axis` costs `2 * volume / size[axis]` histogram updates. The
-//! kernel steps mostly along the axis with the largest window size, which
-//! makes this number smallest. For a `k x k` window the cost per output is
-//! therefore proportional to `k`, not to `k * k`. The block sort adds about
-//! `(support / block) * log2(support)` comparisons per output.
+//! A step along `axis` costs `2 * volume / size[axis]` histogram updates,
+//! where `volume` is the number of window elements. The filter steps mostly
+//! along the axis with the largest window size, which makes this number
+//! smallest. For a `k x k` window the cost per output is therefore
+//! proportional to `k`, not to `k * k`. For an input region of `s` samples
+//! and a block of `b` outputs, the block sort adds about
+//! `(s / b) * log2(s)` comparisons per output.
 
 use std::cmp::Ordering;
 
@@ -44,7 +50,7 @@ const GROUP_SHIFT: usize = 12;
 /// only, never results. A larger block spreads the cost of one block sort
 /// over more outputs when the window is small.
 const MIN_BLOCK: usize = 32;
-/// Marks a support coordinate outside a `Constant` boundary.
+/// Marks an input-region coordinate outside a `Constant` boundary.
 const OUTSIDE: usize = usize::MAX;
 
 /// Block length per axis.
@@ -52,8 +58,8 @@ const OUTSIDE: usize = usize::MAX;
 /// Each axis gets the largest number of blocks that are at least
 /// `max(size, MIN_BLOCK)` long (or the whole axis, when it is shorter). All
 /// blocks but the last have the same length, and the last is not much
-/// shorter. A block about as long as the window keeps the support at
-/// about `2^rank` times the block volume.
+/// shorter. A block about as long as the window keeps the input region at
+/// about `2^rank` times the number of block elements.
 fn block_lengths(shape: &[usize], size: &[usize]) -> Vec<usize> {
     shape
         .iter()
@@ -65,12 +71,12 @@ fn block_lengths(shape: &[usize], size: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-/// Check that every block support can be ranked with `u32` codes.
+/// Check that the input region of every block can be ranked with `u32` codes.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Overflow`] when a block support has more elements than
-/// the rank codes can address.
+/// Returns [`Error::Overflow`] when the input region of a block has more
+/// elements than the rank codes can address.
 pub(crate) fn validate_support(shape: &[usize], size: &[usize]) -> Result<(), Error> {
     let support = block_lengths(shape, size).iter().zip(size).try_fold(
         1usize,
@@ -190,10 +196,10 @@ impl Histogram<'_> {
     }
 }
 
-/// Call `visit` with the support index of every element of a box.
+/// Call `visit` with the input-region index of every element of a box.
 ///
 /// The box starts at `low` and has `lengths` elements per axis. `strides`
-/// are the support strides. The inner loop runs along the last axis with
+/// are the input-region strides. The inner loop runs along the last axis with
 /// more than one element.
 #[inline]
 fn for_each_in_box(
@@ -569,7 +575,7 @@ impl<T: NetworkFloat + Send + Sync> Geometry<'_, T> {
     /// Filter the blocks of one strip of outputs along axis 0.
     ///
     /// The blocks run in parallel. Each writes a contiguous part of one
-    /// scratch buffer, which is then copied into `chunk`.
+    /// working buffer, which is then copied into `chunk`.
     fn strip(&self, strip: usize, blocks: &[usize], chunk: &mut [T]) -> Result<(), Error> {
         let rank = self.shape.len();
         let mut tiles = Vec::new();

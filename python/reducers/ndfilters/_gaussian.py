@@ -105,7 +105,7 @@ def _gaussian_arguments(
         for width in sigmas:
             extent = truncation * width
             if not math.isfinite(extent):
-                raise OverflowError("Gaussian radius exceeds the native index range")
+                raise OverflowError("Gaussian radius truncate * sigma is not finite")
             supports.append(math.floor(extent + 0.5))
         radii = tuple(supports)
     else:
@@ -120,7 +120,7 @@ def _gaussian_arguments(
     for entry in radii:
         volume *= 2 * entry + 1
         if 2 * entry + 1 > max_elements or (dense and volume > max_elements):
-            raise OverflowError("Gaussian kernel exceeds the native allocation range")
+            raise OverflowError("Gaussian kernel has too many elements to allocate")
 
     modes = ["reflect"] * value.ndim
     for axis, boundary in zip(selected, _normalize_mode(mode, count), strict=True):
@@ -267,52 +267,69 @@ def gaussian_filter(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     sigma : float or tuple of float
-        Finite nonnegative Gaussian width in pixels per selected axis.
+        Finite nonnegative Gaussian standard deviation in pixels, per selected
+        axis (an axis listed in `axes`; by default every axis). A scalar broadcasts.
     order : int or tuple of int, optional
         Nonnegative derivative order per selected axis. Default is `0`
         (smoothing). A scalar broadcasts. ``order=(1, 0)`` differentiates only
         the first selected axis. Positive orders require positive `sigma`.
     mode : str or tuple of str, optional
-        Boundary modes per selected axis, as in `convolve`.
+        Boundary mode per selected axis: `'reflect'`, `'constant'`,
+        `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default
+        is `'reflect'`.
     cval : float, optional
-        Constant boundary value, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     truncate : float, optional
-        Nonnegative support in units of `sigma`. Used only when `radius` is
-        absent. Radius is ``floor(truncate * sigma + 0.5)``. Default is `4.0`.
+        Nonnegative kernel radius in units of `sigma`. Used only when `radius`
+        is absent. The radius is ``floor(truncate * sigma + 0.5)``, as in
+        `scipy.ndimage.gaussian_filter`. `kernels.gaussian` uses
+        ``ceil(truncate * sigma)`` (without rotation) instead, so its default
+        kernel can be longer: for ``sigma=1.1``, 11 elements against 9 here.
+        `convolve` with that kernel then differs from this function. Default
+        is `4.0`.
     radius : int or tuple of int, optional
         Exact nonnegative radius per selected axis, overriding `truncate`.
         Kernel lengths are ``2 * radius + 1``.
     axes : tuple of int or None, optional
         Unique axes to filter. Negative axes are valid. Default selects
         every axis. Tuple parameters follow the order of `axes`.
-
     method : {'direct', 'separable'}, optional
         Default `'direct'` uses a dense N-D kernel. `'separable'` smooths one
-        axis at a time, carrying retained weights and counts across passes.
-        It supports order zero and requires normal-range positive product
-        weights. Use `'direct'` for derivatives or underflowing support.
+        axis at a time with 1-D kernels. `'separable'` supports order zero only.
+        It also requires the product of the smallest positive weight of each
+        1-D kernel to be at least the smallest normal `float64` number (IEEE
+        754, about 2.2e-308). Use `'direct'` for derivatives or when that
+        product underflows.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype.
+        New array with the input shape and dtype.
 
     Notes
     -----
-    Order-zero coefficients are normalized samples of a Gaussian. Derivatives
-    use its analytic Hermite-polynomial derivatives, without forcing zero sum.
-    Smoothing renormalizes the computed weights while still propagating NaNs,
-    preserving finite constant neighborhoods despite coefficient rounding.
-    `sigma=0` is an identity kernel for order zero. Zero coefficients do not
-    propagate NaNs or infinities. Other nonfinite rules follow `convolve`.
+    Order-zero coefficients are samples of a Gaussian, normalized to sum to
+    one. Derivative coefficients are the analytic derivatives of that
+    normalized Gaussian. The n-th derivative of a Gaussian is a Hermite
+    polynomial times the Gaussian. The derivative coefficients are not forced
+    to sum to zero.
+    Smoothing divides by the sum of the computed weights, and NaNs still
+    propagate. A window of one finite constant value therefore keeps
+    that value, despite coefficient rounding. ``sigma=0`` is an identity
+    kernel for order zero. Zero coefficients do not propagate NaNs or
+    infinities. Other nonfinite rules follow `convolve`.
 
-    Direct evaluation costs work proportional to kernel volume. Separable
-    smoothing costs work proportional to the sum of axis lengths. Rounding
-    can differ because the separable method groups accumulation by axis.
-    Both accumulate in `float64` and cast once to the input dtype.
-    Neither method uses an FFT backend.
+    The direct method costs work proportional to the number of kernel
+    elements. The separable method costs work proportional to the sum of the
+    1-D kernel lengths. Rounding can differ because the separable method sums
+    along one axis at a time. Both accumulate in `float64` and cast once to
+    the input dtype. Neither method uses an FFT (fast Fourier transform).
     """
     _validate_method(method)
     arguments = _gaussian_arguments(
@@ -356,49 +373,69 @@ def nangaussian_filter(
     axes: tuple[int, ...] | None = None,
     method: Literal["direct", "separable"] = "direct",
 ) -> FloatArray:
-    """Smooth with a Gaussian while omitting NaNs and renormalizing support.
+    """Smooth with a Gaussian, omitting NaNs and dividing by the retained weight.
+
+    The retained samples of a window are the samples left after the function
+    omits NaNs, and also infinities when `ignore_inf` is `True`.
 
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     sigma : float or tuple of float
-        Finite nonnegative Gaussian width in pixels per selected axis.
+        Finite nonnegative Gaussian standard deviation in pixels, per selected
+        axis (an axis listed in `axes`; by default every axis). A scalar broadcasts.
     mode : str or tuple of str, optional
-        Boundary modes per selected axis. Default is `'reflect'`.
+        Boundary mode per selected axis: `'reflect'`, `'constant'`,
+        `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default
+        is `'reflect'`.
     cval : float, optional
-        Constant boundary sample, subject to omission. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     ignore_inf : bool, optional
         Omit infinities as well as NaNs when `True`. Default is `False`.
     min_count : int, optional
-        Required retained positive-weight samples. Default is `1`.
+        Smallest number of retained samples with positive weight. A window
+        with fewer gives NaN. Padded samples count toward `min_count` like
+        other samples. Default is `1`.
     truncate : float, optional
-        Support in units of `sigma`, as in `gaussian_filter`. Default is `4.0`.
+        Kernel radius in units of `sigma`, as in `gaussian_filter`. Default is
+        `4.0`.
     radius : int or tuple of int, optional
         Exact per-selected-axis radius, overriding `truncate`.
     axes : tuple of int or None, optional
         Unique selected axes. Default selects every axis.
-
     method : {'direct', 'separable'}, optional
         Default `'direct'` uses a dense N-D kernel. `'separable'` smooths one
-        axis at a time, carrying retained weights and counts across passes.
-        It supports order zero and requires normal-range positive product
-        weights. Use `'direct'` for derivatives or underflowing support.
+        axis at a time with 1-D kernels. It requires the product of the
+        smallest positive weight of each 1-D kernel to be at least the
+        smallest normal `float64` number (IEEE 754, about 2.2e-308). Use
+        `'direct'` when that product underflows.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype. Insufficient support
-        produces canonical NaN without warnings.
+        New array with the input shape and dtype. A window with fewer than
+        `min_count` retained samples with positive weight gives the canonical
+        quiet NaN (one fixed NaN bit pattern per dtype), with no warning.
 
     Notes
     -----
-    Normalize once over the full N-D neighborhood's retained weights, using
-    `nanconvolve` semantics. Derivatives are intentionally absent from this
-    normalized smoothing API. Underflowed zero coefficients do not count as
-    support. Separable smoothing carries unnormalized retained mass between
-    passes. It does not average already-normalized rows equally. Support
-    counts remain integers. Geometry and method limits follow `gaussian_filter`.
+    The direct method divides once by the sum of the retained weights over the
+    full N-D window, as `nanconvolve` does. Derivatives are intentionally
+    absent from this normalized smoothing API. Coefficients that underflow to
+    zero do not count toward `min_count`.
+
+    The separable method gives three values per position to the next pass: the
+    weighted mean of the retained samples, the fraction of the kernel weight
+    that they hold, and their count. The next pass weights each mean by that
+    fraction. It does not give equal weight to rows that are already
+    normalized. The counts stay exact integers. Rules for `sigma`, `truncate`,
+    `radius`, `axes`, and `method` follow `gaussian_filter`.
     """
     _validate_method(method)
     arguments = _gaussian_arguments(
@@ -434,15 +471,24 @@ def gaussian_laplace(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     sigma : float or tuple of float
-        Finite strictly positive Gaussian width per selected axis.
+        Finite strictly positive Gaussian standard deviation in pixels, per
+        selected axis (an axis listed in `axes`; by default every axis). A
+        scalar broadcasts.
     mode : str or tuple of str, optional
-        Boundary modes per selected axis. Default is `'reflect'`.
+        Boundary mode per selected axis: `'reflect'`, `'constant'`,
+        `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default
+        is `'reflect'`.
     cval : float, optional
-        Constant boundary value. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     truncate : float, optional
-        Support in units of `sigma`, as in `gaussian_filter`. Default is `4.0`.
+        Kernel radius in units of `sigma`, as in `gaussian_filter`. Default is
+        `4.0`.
     radius : int or tuple of int, optional
         Exact per-selected-axis radius, overriding `truncate`.
     axes : tuple of int or None, optional
@@ -451,13 +497,16 @@ def gaussian_laplace(
     Returns
     -------
     numpy.ndarray
-        New owned Laplacian map with the input shape and dtype.
+        New Laplacian map with the input shape and dtype.
 
     Notes
     -----
-    Sum derivative product kernels before one convolution. A coefficient that
-    cancels to zero therefore excludes its sample, even when the sample is
-    nonfinite. Boundary and numerical rules follow `convolve`.
+    For each selected axis, the function builds one N-D kernel: the
+    second-derivative kernel on that axis times the smoothing kernels on the
+    other selected axes. It adds these kernels and convolves once. A
+    coefficient that cancels to zero in the sum therefore excludes its sample,
+    even when the sample is nonfinite. Boundary and numerical rules follow
+    `convolve`.
     """
     arguments = _gaussian_arguments(array, sigma, 2, mode, cval, truncate, radius, axes)
     kernel = None
@@ -494,15 +543,24 @@ def gaussian_gradient_magnitude(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     sigma : float or tuple of float
-        Finite strictly positive Gaussian width per selected axis.
+        Finite strictly positive Gaussian standard deviation in pixels, per
+        selected axis (an axis listed in `axes`; by default every axis). A
+        scalar broadcasts.
     mode : str or tuple of str, optional
-        Boundary modes per selected axis. Default is `'reflect'`.
+        Boundary mode per selected axis: `'reflect'`, `'constant'`,
+        `'nearest'`, `'mirror'`, or `'wrap'`, as in `median_filter`. Default
+        is `'reflect'`.
     cval : float, optional
-        Constant boundary value, cast to the input dtype. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
     truncate : float, optional
-        Support in units of `sigma`, as in `gaussian_filter`. Default is `4.0`.
+        Kernel radius in units of `sigma`, as in `gaussian_filter`. Default is
+        `4.0`.
     radius : int or tuple of int, optional
         Exact per-selected-axis radius, overriding `truncate`.
     axes : tuple of int or None, optional
@@ -511,13 +569,15 @@ def gaussian_gradient_magnitude(
     Returns
     -------
     numpy.ndarray
-        New owned nonnegative map with the input shape and dtype.
+        New nonnegative map with the input shape and dtype.
 
     Notes
     -----
-    Compute components in `float64` and combine with scaled hypotenuse
-    arithmetic, avoiding overflow from squaring finite large derivatives.
-    Cast once at the end. Any NaN component makes the magnitude canonical NaN.
+    The function computes the first derivative along each selected axis in
+    `float64` and combines them with `numpy.hypot`. This avoids the overflow
+    that squaring large finite derivatives can cause. It casts once at the
+    end. Any NaN derivative makes the magnitude the canonical quiet NaN (one
+    fixed NaN bit pattern per dtype).
     """
     arguments = _gaussian_arguments(array, sigma, 1, mode, cval, truncate, radius, axes)
     filtering = arguments.filtering

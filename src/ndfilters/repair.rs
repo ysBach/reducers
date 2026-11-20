@@ -28,7 +28,8 @@ fn positions(mask: &[bool], len: usize) -> Result<Vec<usize>, Error> {
     Ok(positions)
 }
 
-/// Repair masked pixels by linear interpolation along the shortest bad run.
+/// Repair masked pixels by linear interpolation along the shortest run of
+/// masked pixels.
 ///
 /// This follows astroimred's `fixpix`. For each masked pixel, the shortest
 /// contiguous masked run through it (along any axis) is interpolated between
@@ -80,10 +81,10 @@ pub fn fixpix_linear<T: FilterFloat>(
 /// Replace masked pixels by the median of the unmasked pixels in their
 /// neighborhood.
 ///
-/// Only masked windows are evaluated. Originally masked samples never enter
-/// a median. NaN samples are dropped, and infinite samples too when
-/// `ignore_inf`. A window with fewer than `min_count` retained samples gives
-/// NaN.
+/// Only the windows of masked pixels are evaluated. A median never uses a
+/// masked sample, not even one that this call repairs. NaN samples are
+/// dropped, and infinite samples too when `ignore_inf`. A window with fewer
+/// than `min_count` retained samples gives NaN.
 ///
 /// # Errors
 ///

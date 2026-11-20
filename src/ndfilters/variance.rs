@@ -11,8 +11,9 @@
 //!
 //! The estimate is `N / S`, its variance is `Q / S^2`, and the signal-to-noise
 //! ratio is `N / sqrt(Q)`. Interior outputs read distinct pixels, so they
-//! stream the sums without storing taps. Boundary outputs, and outputs whose
-//! fast arithmetic overflows or underflows, store their taps first.
+//! add to the sums directly without storing taps. Boundary outputs, and
+//! outputs whose fast arithmetic overflows or underflows, store their taps
+//! first.
 
 use crate::Float;
 use rayon::prelude::*;
@@ -183,7 +184,7 @@ fn scaled_sum<I: Iterator<Item = Scaled>>(terms: impl Fn() -> I) -> Scaled {
 /// Sum of products of finite factors.
 ///
 /// The fast path is a compensated `f64` sum. Overflow or underflow of a
-/// product or of the total replays the terms with binary scaling.
+/// product or of the total sums the terms again with binary scaling.
 fn product_sum<I: Iterator<Item = [f64; 3]>>(terms: impl Fn() -> I) -> Scaled {
     let mut sum = Sum::default();
     let mut exact = true;
@@ -353,9 +354,9 @@ fn finish(
 
 /// Evaluate one output at C-order flat index `flat`.
 ///
-/// Interior outputs stream their sums. Boundary outputs and exceptional
-/// arithmetic use `BUFFERED`, which stores taps, groups repeated source pixels,
-/// and replays overflowing sums with binary scaling.
+/// Interior outputs add to their sums directly. Boundary outputs and
+/// exceptional arithmetic use `BUFFERED`, which stores taps, groups repeated
+/// source pixels, and computes overflowing sums again with binary scaling.
 fn estimate_at<T: Float, const BUFFERED: bool>(
     data: &[T],
     noise: &[T],

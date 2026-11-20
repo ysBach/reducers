@@ -9,12 +9,15 @@ use crate::ndfilters::variance::{
     convolve_noise_into, Estimator, MatchedWeighting, NoiseMap, NoiseOutputs, NoiseSpec,
 };
 
-/// Convolution weights with origin, orientation, and boundary modes.
+/// Convolution weights with origin, orientation (convolution or
+/// correlation), and boundary modes.
 ///
 /// `weights` is in C order with shape `shape`. With
-/// [`WeightKernel::correlate`] set, weight `k` multiplies the sample at
-/// offset `k - center`, as `scipy.ndimage.correlate`. Otherwise the kernel is
-/// flipped first, as `scipy.ndimage.convolve`. Zero weights are skipped.
+/// [`WeightKernel::correlate`] set, weight `k` along an axis multiplies the
+/// sample at offset `k - (n / 2 + origin)` from the output, where `n` is the
+/// kernel length on that axis, as `scipy.ndimage.correlate`. Otherwise the
+/// kernel is flipped first, as `scipy.ndimage.convolve`. Zero weights are
+/// skipped.
 /// The defaults are convolution, origin `0`, and [`BoundaryMode::Reflect`].
 ///
 /// # Examples
@@ -230,20 +233,24 @@ impl<T: FilterFloat> Convolution<T> {
     /// `variance`, in one pass.
     ///
     /// `noise` holds one variance or inverse variance per input sample, as
-    /// `noise_map` states. Noise is assumed independent between pixels. With
-    /// coefficients `c_p`, the summed weights of all taps that read pixel `p`
-    /// (boundary modes can read one pixel through several taps):
+    /// `noise_map` states. Noise is assumed independent between pixels. Here
+    /// `w_j` is the weight of kernel element `j`, `x_j` is the sample it
+    /// reads, `v_p` is the variance of pixel `p`, and `c_p` is the sum of the
+    /// weights of all kernel elements that read pixel `p` (boundary modes can
+    /// read one pixel through several kernel elements):
     ///
     /// - [`WeightPolicy::Sum`]: `y = sum_j w_j x_j` and
     ///   `var = sum_p c_p^2 v_p`.
     /// - [`WeightPolicy::Normalize`]: `y = sum_j w_j x_j / W` and
-    ///   `var = sum_p c_p^2 v_p / W^2`, with `W = sum_j w_j` over retained taps.
+    ///   `var = sum_p c_p^2 v_p / W^2`, with `W = sum_j w_j` over retained
+    ///   samples.
     ///
-    /// `output` is bitwise equal to [`Convolution::apply_into`] whenever the
-    /// noise omits no sample. Constant-boundary samples are exact (zero
-    /// variance). Invalid noise (NaN or negative) and infinite variance
-    /// (inverse variance `0`) follow the policy. With NaN omission, such a
-    /// sample is dropped from both outputs and from the `min_count` total.
+    /// `output` is bitwise equal to [`Convolution::apply_into`] whenever no
+    /// sample is omitted because of its noise. Samples that
+    /// [`BoundaryMode::Constant`] supplies are exact (zero variance). Invalid
+    /// noise (NaN or negative) and infinite variance (inverse variance `0`)
+    /// follow the policy. With NaN omission, such a sample is dropped from
+    /// both outputs and from the `min_count` total.
     /// Otherwise the data result is unchanged, invalid noise gives a NaN
     /// variance, and infinite variance gives an infinite variance. A NaN
     /// output has a NaN variance. An infinite output keeps its finite
@@ -319,25 +326,30 @@ pub struct MatchedMaps<T> {
 
 /// A validated matched filter with noise propagation for one array shape.
 ///
+/// A matched filter correlates the data with a template (the expected
+/// profile of a source) to estimate the source amplitude at each output.
 /// For a template `w` placed at each output, the filter forms
-/// `N = sum_j a_j x_j` over retained samples, with `a_j = w_j` for
-/// [`MatchedWeighting::Kernel`] or `a_j = w_j / v_j` for
-/// [`MatchedWeighting::InverseVariance`]. The outputs are the amplitude
+/// `N = sum_j a_j x_j` over retained samples `x_j` with noise variances
+/// `v_j`. The coefficients are `a_j = w_j` for [`MatchedWeighting::Kernel`]
+/// or `a_j = w_j / v_j` for [`MatchedWeighting::InverseVariance`]. The
+/// outputs are the amplitude
 /// `A = N / S` with `S = sum_j w_j a_j`, its variance `Var(N) / S^2`, and the
 /// signal-to-noise ratio `N / sqrt(Var(N))`. If the data are `A w` plus
 /// independent zero-mean noise, `A` is unbiased. With inverse-variance
-/// weighting, it is the minimum-variance linear unbiased estimate and its
-/// variance is `1 / S` away from boundary repeats.
+/// weighting, it is the minimum-variance linear unbiased estimate, and its
+/// variance is `1 / S` when the template reads each input pixel at most once.
+/// Near the edges, a boundary mode can read one pixel more than once.
 ///
 /// A matched filter correlates: set [`WeightKernel::correlate`] to keep the
 /// template orientation. Template weights may have any sign.
 ///
 /// Samples follow `policy`. NaN data are invalid. Noise that is NaN or
 /// negative is invalid, and zero variance is also invalid under
-/// inverse-variance weighting (its weight is infinite). Constant-boundary
-/// samples have zero variance. An infinite variance (inverse variance `0`)
-/// gives the sample no weight under inverse-variance weighting and is dropped
-/// under [`InvalidPolicy::Omit`]. Under [`InvalidPolicy::Propagate`], an
+/// inverse-variance weighting (its weight is infinite). Samples that
+/// [`BoundaryMode::Constant`] supplies have zero variance. An infinite
+/// variance (inverse variance `0`) gives the sample no weight under
+/// inverse-variance weighting and is dropped under [`InvalidPolicy::Omit`].
+/// Under [`InvalidPolicy::Propagate`], an
 /// output that depends on an invalid sample is NaN.
 ///
 /// # Examples
@@ -503,7 +515,9 @@ impl<T: FilterFloat> MatchedFilter<T> {
 /// Smooth a C-ordered `input` with one normalized 1-D kernel per listed axis.
 ///
 /// Each output is the weighted mean of the retained samples in the product
-/// window. Weights per axis must be in `0..=1`, with an odd count and at
+/// window. This is the N-D window that the per-axis kernels form together.
+/// The weight at each of its positions is the product of the per-axis
+/// weights. Weights per axis must be in `0..=1`, with an odd count and at
 /// least one positive entry. Axes not listed are not smoothed. `modes` has
 /// one entry per array axis. `cval` is the value outside the array for
 /// [`BoundaryMode::Constant`].
@@ -511,8 +525,9 @@ impl<T: FilterFloat> MatchedFilter<T> {
 /// # Errors
 ///
 /// Returns [`Error::InvalidConfiguration`] for invalid axes or weights, a
-/// `min_count` above the positive product support, or product weights that
-/// underflow. Returns [`Error::LengthMismatch`] for wrong buffer lengths.
+/// `min_count` of zero or above the number of product-window positions with
+/// positive weight, or product weights that underflow. Returns
+/// [`Error::LengthMismatch`] for wrong buffer lengths.
 ///
 /// [`Error::InvalidConfiguration`]: crate::ndfilters::Error::InvalidConfiguration
 /// [`Error::LengthMismatch`]: crate::ndfilters::Error::LengthMismatch

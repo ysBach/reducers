@@ -13,7 +13,7 @@ fn snapshot<T: Element + Copy>(array: &PyReadonlyArrayDyn<'_, T>) -> PyResult<Ve
         .map_err(|_| PyValueError::new_err("native input must be C-contiguous"))?;
     let mut copy = Vec::new();
     copy.try_reserve_exact(source.len())
-        .map_err(|_| PyMemoryError::new_err("unable to allocate native input snapshot"))?;
+        .map_err(|_| PyMemoryError::new_err("unable to allocate a native copy of the input"))?;
     copy.extend_from_slice(source);
     Ok(copy)
 }

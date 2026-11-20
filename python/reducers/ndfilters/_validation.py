@@ -89,7 +89,9 @@ def _normalize_window(
             raise ValueError("footprint entries must be finite")
         selected = entries != 0
         if selected.ndim != ndim:
-            raise ValueError("footprint must have the same rank as the array")
+            raise ValueError(
+                "footprint must have the same number of dimensions as the array"
+            )
         if selected.size == 0:
             raise ValueError("footprint axes must be nonempty")
         count = int(np.count_nonzero(selected))
@@ -181,7 +183,7 @@ def validate_filter_arguments(
     for length in normalized_size:
         volume *= length
         if volume > native_max:
-            raise OverflowError("window volume exceeds the native index range")
+            raise OverflowError("window has more than np.iinfo(np.uintp).max elements")
     if normalized_min_count < 1 or normalized_min_count > count:
         raise ValueError(
             "min_count must be between 1 and the number of window elements"
@@ -191,7 +193,7 @@ def validate_filter_arguments(
     if normalized_ddof < 0:
         raise ValueError("ddof must be nonnegative")
     if normalized_ddof > native_max:
-        raise OverflowError("ddof exceeds the native index range")
+        raise OverflowError("ddof exceeds np.iinfo(np.uintp).max")
 
     if normalize_array and (
         not value.flags.c_contiguous or type(value) is not np.ndarray

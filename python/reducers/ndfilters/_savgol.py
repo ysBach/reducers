@@ -178,10 +178,13 @@ def savgol_filter(
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input of rank one or
-        higher.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
     window_length : int or tuple of int
-        Odd positive window length per selected axis. A scalar broadcasts.
+        Odd positive window length per selected axis (an axis listed in
+        `axes`; by default every axis). A scalar broadcasts.
         A length of one leaves that axis unfiltered.
     polyorder : int or tuple of int
         Polynomial degree. With ``basis='total'``, one integer: the largest
@@ -191,7 +194,8 @@ def savgol_filter(
     deriv : int or tuple of int, optional
         Derivative order per selected axis. A scalar broadcasts, so
         ``deriv=1`` on two axes is the mixed derivative. Default is `0`
-        (the fitted value). The derivative monomial must be in the basis.
+        (the fitted value). The monomial (a product of axis powers, such as
+        ``y * x**2``) whose exponents equal `deriv` must be in the basis.
     delta : float or tuple of float, optional
         Finite positive sample spacing per selected axis. A derivative of
         order ``k`` is divided by ``delta**k``. Default is `1.0`.
@@ -204,21 +208,23 @@ def savgol_filter(
         separately.
     weights : array-like or None, optional
         Finite nonnegative least-squares weights with shape `window_length`
-        over the selected axes. A zero weight removes that window position.
+        over the selected axes. A zero weight removes that window element.
         Default is uniform weights.
     mode : str or tuple of str, optional
         Edge treatment per selected axis. `'interp'` (default) keeps the
         window inside the array and evaluates the fit at the output
         position; the window length must not exceed the axis length. The
         modes `'reflect'`, `'constant'`, `'nearest'`, `'mirror'`, and
-        `'wrap'` pad the array and fit the centered window.
+        `'wrap'` pad the array as in `median_filter` and fit the centered
+        window.
     cval : float, optional
-        Value outside the array for `'constant'`. Default is `0.0`.
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype.
+        Default is `0.0`.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype.
+        New array with the input shape and dtype.
 
     See Also
     --------
@@ -226,15 +232,22 @@ def savgol_filter(
 
     Notes
     -----
-    On complete data the filter is a fixed linear filter. In one dimension
-    it equals `scipy.signal.savgol_filter` with the same arguments. SciPy
-    filters along ``axis=-1`` only, while the default here filters every
-    axis. SciPy also rejects `'reflect'` and accepts even windows.
+    On data without NaNs the filter is a fixed linear filter. In one
+    dimension, with ``deriv <= polyorder``, it matches
+    `scipy.signal.savgol_filter` with the same arguments, up to rounding.
+    SciPy filters along ``axis=-1`` only, while the default here filters
+    every axis. SciPy also rejects `'reflect'`, accepts even windows, and
+    returns zeros for ``deriv > polyorder``, where this function raises
+    `ValueError`.
 
-    Any NaN sample in a window with positive weight gives NaN. An infinite
-    sample gives an infinity with the sign of sample times coefficient.
-    Infinities of both signs, or an infinite sample with a zero coefficient,
-    give NaN.
+    A NaN sample under any window element with positive weight gives NaN. A
+    sample under a zero weight is skipped, even when it is NaN or infinite.
+    An infinite sample gives an infinity with the sign of sample times
+    coefficient, and infinities of both signs give NaN. An infinite sample
+    under a coefficient that is exactly zero gives NaN. Rounding can leave a
+    coefficient that is zero in exact arithmetic slightly nonzero (6.9e-18 at
+    the center for ``window_length=5, polyorder=2, deriv=1``), and then the
+    infinite sample gives an infinity.
     """
     value, native, _, _ = _savgol_arguments(
         array, window_length, polyorder, deriv, delta, axes, basis, weights, mode, cval
@@ -262,28 +275,52 @@ def nansavgol_filter(
 ) -> FloatArray:
     """Fit a local polynomial to the retained samples of each window.
 
+    The retained samples of a window are the samples left after the function
+    omits NaNs, samples marked by `mask`, and infinities when `ignore_inf` is
+    `True`.
+
     Parameters
     ----------
     array : array-like
-        Aligned, native-endian `float32` or `float64` input of rank one or
-        higher.
-    window_length, polyorder, deriv, delta, axes, basis, weights, mode, cval
-        As in `savgol_filter`. With ``mode='constant'``, ``cval=np.nan``
-        leaves exterior positions out of the fit.
+        Array with native-endian `float32` or `float64` dtype and at least one
+        dimension. Views that are not C-contiguous, such as ``x[::2]``, are copied
+        first. Other dtypes and byte orders raise `TypeError`, and unaligned arrays
+        raise `ValueError`.
+    window_length : int or tuple of int
+        As in `savgol_filter`.
+    polyorder : int or tuple of int
+        As in `savgol_filter`.
+    deriv : int or tuple of int, optional
+        As in `savgol_filter`. Default is `0`.
+    delta : float or tuple of float, optional
+        As in `savgol_filter`. Default is `1.0`.
+    axes : tuple of int or None, optional
+        As in `savgol_filter`. Default selects every axis.
+    basis : {'total', 'per_axis'}, optional
+        As in `savgol_filter`. Default is `'total'`.
+    weights : array-like or None, optional
+        As in `savgol_filter`. Default is uniform weights.
+    mode : str or tuple of str, optional
+        As in `savgol_filter`. Default is `'interp'`.
+    cval : float, optional
+        Value of the padded samples when ``mode='constant'``, cast to the input dtype. A
+        NaN `cval` is omitted. An infinite `cval` is omitted when `ignore_inf` is
+        `True`. Default is `0.0`.
     mask : array-like or None, optional
-        Boolean array with the input shape. `True` marks samples to leave
-        out, in addition to NaNs. Default is no mask.
+        Boolean array with the input shape. `True` marks samples to omit, in
+        addition to NaNs. Default is no mask.
     ignore_inf : bool, optional
-        Also leave out infinite samples. Default is `False`.
+        Also omit infinite samples. Default is `False`.
     min_count : int or None, optional
         Smallest number of retained positive-weight samples for a finite
-        result. Default `None` uses the number of polynomial terms, the
-        fewest samples that can determine the fit.
+        result. Padded samples count toward `min_count` like other samples.
+        Default `None` uses the number of polynomial terms, the fewest samples
+        that can determine the fit.
 
     Returns
     -------
     numpy.ndarray
-        New owned array with the input shape and dtype.
+        New array with the input shape and dtype.
 
     See Also
     --------
@@ -291,17 +328,23 @@ def nansavgol_filter(
 
     Notes
     -----
-    A complete window uses the fixed coefficients of `savgol_filter`. A
-    window with left-out samples solves its own least-squares problem in
-    `float64` with only the retained samples. Its result is the value or
-    derivative of that polynomial, not a renormalized weighted sum.
+    A window with no omitted samples uses the fixed coefficients of
+    `savgol_filter`. A window with omitted samples solves its own
+    least-squares problem in `float64` with only the retained samples. Its
+    result is the value or derivative of that polynomial, not a renormalized
+    weighted sum.
 
     A window gives NaN when fewer than `min_count` samples remain, or when
-    the retained samples do not determine the polynomial. The polynomial
-    is undetermined when the singular values of the weighted design matrix
-    satisfy ``s_min <= s_max * max(n, r) * eps`` for ``n`` retained samples
-    and ``r`` terms, with offsets scaled to ``[-1, 1]`` per axis. This is
-    the default tolerance of `numpy.linalg.matrix_rank`.
+    the retained samples do not determine the polynomial. The weighted design
+    matrix has one row per retained sample and one column per polynomial
+    term. Each row holds the terms evaluated at the sample offset, times the
+    square root of the sample weight. Offsets are scaled to ``[-1, 1]`` per
+    axis. Let ``s_min`` and ``s_max`` be the smallest and largest singular
+    values of this matrix (from its SVD, a standard matrix decomposition).
+    The polynomial is undetermined when ``s_min <= s_max * max(n, r) * eps``,
+    for ``n`` retained samples, ``r`` terms, and ``eps`` the `float64`
+    machine epsilon (about 2.2e-16). This is the default tolerance of
+    `numpy.linalg.matrix_rank`.
     """
     value, native, terms, positive = _savgol_arguments(
         array, window_length, polyorder, deriv, delta, axes, basis, weights, mode, cval
