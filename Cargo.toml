@@ -18,6 +18,7 @@ include = [
     "/README.md",
     "/RELEASING.md",
     "/LICENSE",
+    "/python/reducers/licenses/astroimred-BSD-3-Clause.txt",
     "/python/reducers/licenses/imcombiners-BSD-3-Clause.txt",
     "/src/**/*.rs",
     "/tests/extreme_moments.rs",
