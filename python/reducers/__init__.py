@@ -9,6 +9,10 @@ parallelization, and benchmarks are documented in the project docs (the
 "How It Gets Fast" page).
 """
 
+import importlib
+from types import ModuleType
+from typing import TYPE_CHECKING
+
 from . import lowlevel
 from ._array import (
     average,
@@ -67,6 +71,22 @@ from .sigma_clip import (
     sigclip_restored_flags,
 )
 
+if TYPE_CHECKING:
+    from . import background, interpolate, ndfilters
+
+_LAZY_SUBMODULES = ("background", "interpolate", "ndfilters")
+
+
+def __getattr__(name: str) -> ModuleType:
+    if name in _LAZY_SUBMODULES:
+        return importlib.import_module(f".{name}", __name__)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *_LAZY_SUBMODULES})
+
+
 apply_saved_parallel_grains_on_import()
 
 try:
@@ -77,6 +97,7 @@ except ImportError:  # pragma: no cover - extension not yet built
 __all__ = [
     "SigClip",
     "average",
+    "background",
     "count_finite",
     "apply_parallel_grains_config",
     "clear_parallel_grains_config",
@@ -84,6 +105,7 @@ __all__ = [
     "get_num_threads",
     "get_parallel_grains",
     "grow_mask",
+    "interpolate",
     "lmedian",
     "load_parallel_grains_config",
     "lowlevel",
@@ -103,6 +125,7 @@ __all__ = [
     "nanstd",
     "nansum",
     "nanvar",
+    "ndfilters",
     "parallel_grains_config_path",
     "percentile",
     "quantile",

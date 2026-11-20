@@ -2,6 +2,8 @@
 
 import inspect
 import operator
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -125,3 +127,13 @@ def test_masked_arrays_are_rejected_without_discarding_the_mask() -> None:
     value = np.ma.array([1.0, 2.0], mask=[False, True])
     with pytest.raises(TypeError, match="masked arrays"):
         ndf.median_filter(value)
+
+
+def test_bare_package_import_exposes_submodules() -> None:
+    code = (
+        "import reducers as rd; "
+        "assert {'background', 'interpolate', 'ndfilters'} <= set(dir(rd)); "
+        "rd.ndfilters.median_filter; rd.interpolate.fixpix; "
+        "rd.background.mesh_background"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
