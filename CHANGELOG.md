@@ -10,9 +10,10 @@
   the one Rayon global thread pool.
 - `import reducers` gives `reducers.ndfilters`, `reducers.interpolate`, and
   `reducers.background`. Each loads on first use.
-- Rewrite `reject::pclip` and `reject::pclip_offset`. Results are unchanged,
-  except one case: with `nkeep = 0` and `sigma_upper <= 0`, the lowest sample
-  is now rejected when its residual meets the threshold, as documented.
+- Rewrite `reject::pclip` and `reject::pclip_offset`. Results are unchanged
+  except in one case: with `nkeep = 0` and `sigma_upper` at or below 0, or
+  NaN, the old code could keep the lowest sample although it met the
+  rejection rule. The new code rejects it.
 - Ship `py.typed`.
 - Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
   the Rust benchmark.
