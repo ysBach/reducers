@@ -53,10 +53,11 @@ pub const RESTORED_NKEEP: u8 = 64;
 /// samples would be excluded.
 pub const RESTORED_MAXREJ: u8 = 128;
 
-/// Minimum number of retained samples for which [`pclip`] rejects anything.
-const PCLIP_MINCLIP: usize = 3;
-/// IRAF's residual tie tolerance when [`pclip`] restores samples to `nkeep`.
-const IRAF_RESID_TOL: f64 = 0.001;
+/// [`pclip`] rejects nothing from fewer finite, unmasked samples than this.
+const PCLIP_MIN_SAMPLES: usize = 3;
+/// [`pclip`] restoration treats residuals that differ by at most this much as
+/// equal.
+const PCLIP_TIE_TOLERANCE: f64 = 0.001;
 /// IRAF's floor on the read-noise variance, `1e4 / FLT_MAX`.
 const NM1_FLOOR: f64 = 1e4 / 3.402_823_466e38;
 
@@ -298,34 +299,28 @@ fn reset_restored(flags: &mut Vec<u8>, dirty: &mut bool, n: usize) {
     flags.resize(n, 0);
 }
 
-/// IRAF `pclip` rank offset for a stack of `n` samples.
+/// Signed rank distance from the median pixel to the [`pclip`] percentile
+/// pixel for a stack of `n` samples (IRAF `imcombine` parameter `pclip`).
 ///
 /// `n` is the total sample count, including masked and nonfinite samples.
-/// With ``half = max(n / 2, 1)`` (integer division), ``|pclip| < 1`` is a
-/// fraction of `half`; otherwise `pclip` is a rank count. The result is
-/// truncated toward zero and clamped to `[-half, -1]` for negative `pclip`
-/// and to `[1, half]` otherwise (including `pclip = 0`).
+/// Let ``half = max(n / 2, 1)`` (integer division). A value with
+/// ``|pclip| < 1`` is a fraction of `half` pixels, and any other value is a
+/// pixel count. The count is truncated toward zero and limited to `1..=half`.
+/// A negative `pclip` selects a pixel below the median. Zero or a positive
+/// value selects a pixel above it.
 #[inline]
 pub fn pclip_offset(pclip: f64, n: usize) -> isize {
-    let half = (n / 2).max(1);
-    let mut offset = pclip;
-    if offset.abs() < 1.0 {
-        offset *= half as f64;
-    }
-    let offset = offset.trunc() as isize;
+    let half = (n / 2).max(1) as isize;
+    let pixels = if pclip.abs() < 1.0 {
+        pclip * half as f64
+    } else {
+        pclip
+    };
+    let distance = (pixels.abs().trunc() as isize).clamp(1, half);
     if pclip < 0.0 {
-        offset.max(-(half as isize)).min(-1)
+        -distance
     } else {
-        offset.max(1).min(half as isize)
-    }
-}
-
-#[inline]
-fn iraf_nint(x: f64) -> isize {
-    if x >= 0.0 {
-        (x + 0.5).floor() as isize
-    } else {
-        (x - 0.5).ceil() as isize
+        distance
     }
 }
 
@@ -1059,7 +1054,15 @@ where
 
 // ---------- pclip ----------
 
-/// Returns `(low, upp, retained)`.
+/// `true` unless `residual < limit`, so a NaN residual or limit rejects.
+#[inline]
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn pclip_rejects(residual: f64, limit: f64) -> bool {
+    !(residual < limit)
+}
+
+/// Rejection core of [`pclip`]. `pairs` holds the finite, unmasked samples.
+/// Marks rejected samples in `mask` and returns `(low, upp, retained)`.
 // Kept out of line so the small fill and reduction loops inline into the
 // caller, as in the imcombiners 0.1.2 layout; measured faster for short stacks.
 #[allow(clippy::too_many_arguments)]
@@ -1067,131 +1070,101 @@ where
 fn apply_pclip_pairs<T: Float>(
     pairs: &mut [(f64, usize)],
     mask: &mut [bool],
-    resid: &mut Vec<f64>,
-    pclip_offset: isize,
+    buf: &mut Vec<f64>,
+    offset: isize,
     sigma_lower: f64,
     sigma_upper: f64,
     nkeep: usize,
     diagnostics: bool,
 ) -> (T, T, usize) {
-    let n_total = pairs.len();
-    if n_total == 0 || n_total < PCLIP_MINCLIP || n_total < nkeep.saturating_add(1) {
-        let (low, upp) = if diagnostics {
-            col_minmax_from_masked_pairs::<T>(pairs, mask, resid)
+    let extrema = |pairs: &[(f64, usize)], mask: &[bool], buf: &mut Vec<f64>| {
+        if diagnostics {
+            col_minmax_from_masked_pairs::<T>(pairs, mask, buf)
         } else {
             (T::nan(), T::nan())
-        };
-        return (low, upp, n_total);
+        }
+    };
+    let m = pairs.len();
+    if m < PCLIP_MIN_SAMPLES || m <= nkeep {
+        let (low, upp) = extrema(pairs, mask, buf);
+        return (low, upp, m);
     }
-
     pairs.sort_by(|a, b| f64::total_cmp(&a.0, &b.0));
 
-    let n2_1based = 1 + n_total / 2;
-    let even = n_total % 2 == 0;
-    let med = if even {
-        // Preserve the sorted sample IDs; the median helper handles the finite
-        // midpoint without overflowing when the two central values share a sign.
-        median_valid_in_place(&mut [pairs[n2_1based - 2].0, pairs[n2_1based - 1].0])
+    // For an even count the median is the midpoint of the two central values.
+    // The percentile pixel is counted from the central value on its own side.
+    let upper_center = m / 2;
+    let (median, center) = if m % 2 == 1 {
+        (pairs[upper_center].0, upper_center)
     } else {
-        pairs[n2_1based - 1].0
-    };
-
-    let n3_1based = if pclip_offset < 0 {
-        let base = if even { n2_1based - 1 } else { n2_1based };
-        iraf_nint(base as f64 + pclip_offset as f64)
-            .max(1)
-            .min(n_total as isize) as usize
-    } else {
-        iraf_nint(n2_1based as f64 + pclip_offset as f64)
-            .max(1)
-            .min(n_total as isize) as usize
-    };
-    let sign = if pclip_offset < 0 { -1.0 } else { 1.0 };
-    let sigma = sign * (pairs[n3_1based - 1].0 - med);
-    if sigma == 0.0 {
-        let (low, upp) = if diagnostics {
-            col_minmax_from_masked_pairs::<T>(pairs, mask, resid)
+        // The median helper keeps the midpoint finite for large same-sign values.
+        let midpoint =
+            median_valid_in_place(&mut [pairs[upper_center - 1].0, pairs[upper_center].0]);
+        let center = if offset < 0 {
+            upper_center - 1
         } else {
-            (T::nan(), T::nan())
+            upper_center
         };
-        return (low, upp, n_total);
-    }
-
-    resid.clear();
-    resid.resize(n_total, 0.0);
-    let mut nl = 0usize;
-    while nl < n_total {
-        let r = (med - pairs[nl].0) / sigma;
-        if r < sigma_lower {
-            break;
-        }
-        resid[nl] = r;
-        nl += 1;
-    }
-    let mut nh = n_total - 1;
-    loop {
-        if nh < nl {
-            break;
-        }
-        let r = (pairs[nh].0 - med) / sigma;
-        if r < sigma_upper {
-            break;
-        }
-        resid[nh] = r;
-        if nh == 0 {
-            break;
-        }
-        nh -= 1;
-    }
-
-    let maxkeep = nkeep.min(n_total);
-    let mut n_kept = if nh >= nl { nh - nl + 1 } else { 0 };
-    while n_kept < maxkeep {
-        if nl == 0 {
-            nh += 1;
-        } else if nh + 1 == n_total {
-            nl -= 1;
-        } else {
-            let r = resid[nl - 1];
-            let s = resid[nh + 1];
-            if r < s {
-                nl -= 1;
-                let r_tol = r + IRAF_RESID_TOL;
-                if s <= r_tol {
-                    nh += 1;
-                }
-                if nl > 0 && resid[nl - 1] <= r_tol {
-                    nl -= 1;
-                }
-            } else {
-                nh += 1;
-                let s_tol = s + IRAF_RESID_TOL;
-                if r <= s_tol {
-                    nl -= 1;
-                }
-                if nh + 1 < n_total && resid[nh + 1] <= s_tol {
-                    nh += 1;
-                }
-            }
-        }
-        n_kept = nh - nl + 1;
-    }
-
-    let mut retained = 0usize;
-    for (rank, &(_, k)) in pairs.iter().enumerate() {
-        if rank < nl || rank > nh {
-            mask[k] = true;
-        } else {
-            retained += 1;
-        }
-    }
-
-    let (low, upp) = if diagnostics {
-        col_minmax_from_masked_pairs::<T>(pairs, mask, resid)
-    } else {
-        (T::nan(), T::nan())
+        (midpoint, center)
     };
-    (low, upp, retained)
+    let percentile = (center as isize)
+        .saturating_add(offset)
+        .clamp(0, m as isize - 1) as usize;
+    let width = if offset < 0 {
+        median - pairs[percentile].0
+    } else {
+        pairs[percentile].0 - median
+    };
+    if width == 0.0 {
+        let (low, upp) = extrema(pairs, mask, buf);
+        return (low, upp, m);
+    }
+
+    let below = |rank: usize| (median - pairs[rank].0) / width;
+    let above = |rank: usize| (pairs[rank].0 - median) / width;
+    // Retained sorted ranks are `lo..hi`. Each end is trimmed until its first
+    // sample is inside the threshold.
+    let mut lo = 0;
+    while lo < m && pclip_rejects(below(lo), sigma_lower) {
+        lo += 1;
+    }
+    let mut hi = m;
+    while hi > lo && pclip_rejects(above(hi - 1), sigma_upper) {
+        hi -= 1;
+    }
+
+    // Restore rejected samples, smallest residual first, until `nkeep` remain.
+    let maxkeep = nkeep.min(m);
+    while hi - lo < maxkeep {
+        let next_low = (lo > 0).then(|| below(lo - 1));
+        let next_high = (hi < m).then(|| above(hi));
+        let (add_low, add_high) = match (next_low, next_high) {
+            (Some(low), Some(high)) => {
+                let low_first = low < high;
+                let tie = if low_first { low } else { high } + PCLIP_TIE_TOLERANCE;
+                let beyond_low = low_first && lo > 1 && below(lo - 2) <= tie;
+                let beyond_high = !low_first && hi + 1 < m && above(hi + 1) <= tie;
+                let other_ties = if low_first { high <= tie } else { low <= tie };
+                (
+                    usize::from(low_first || other_ties) + usize::from(beyond_low),
+                    usize::from(!low_first || other_ties) + usize::from(beyond_high),
+                )
+            }
+            (Some(_), None) => (1, 0),
+            (None, Some(_)) => (0, 1),
+            (None, None) => break,
+        };
+        lo -= add_low;
+        hi += add_high;
+    }
+
+    for (rank, &(_, k)) in pairs.iter().enumerate() {
+        if rank < lo || rank >= hi {
+            mask[k] = true;
+        }
+    }
+    let (low, upp) = extrema(pairs, mask, buf);
+    (low, upp, hi - lo)
 }
 
 /// Percentile clipping about the median (IRAF `pclip`), in one pass.
@@ -1206,8 +1179,11 @@ fn apply_pclip_pairs<T: Float>(
 /// `sigma == 0`, nothing is rejected. Otherwise samples are rejected from each
 /// sorted end while ``(med - x)/sigma >= sigma_lower`` (low end) or
 /// ``(x - med)/sigma >= sigma_upper`` (high end). Finally, while fewer than
-/// ``min(nkeep, m)`` samples remain, the rejected neighbor with the smaller
-/// residual is restored, together with any neighbor within 0.001 of it.
+/// ``min(nkeep, m)`` samples remain, the rejected sample next to the retained
+/// range with the smaller residual is restored (the upper one on a tie).
+/// Restored with it are the opposite neighbor and the next sample on the same
+/// side, each if its residual is at most 0.001 larger. When rejected samples
+/// remain on one side only, one sample is restored per step.
 ///
 /// `output.reduction` reduces the retained samples in ascending value order
 /// (input order when nothing could be rejected because of `m` or `nkeep`).
