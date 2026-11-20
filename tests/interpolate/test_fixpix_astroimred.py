@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+from reducers.interpolate import fixpix
 
 air = pytest.importorskip("astroimred")
 
@@ -62,5 +62,5 @@ def test_fixpix_matches_air_fixpix(
         verbose=False,
         **kwargs,
     )
-    actual = ndf.fixpix(array, bad, priority=priority)
+    actual = fixpix(array, bad, priority=priority)
     np.testing.assert_allclose(actual, legacy.data, rtol=0, atol=0, equal_nan=True)

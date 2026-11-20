@@ -9,8 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import reducers.ndfilters as ndf
+from reducers.interpolate import fixpix
 
-from tests.ndfilters._fixpix_reference import fixpix_reference
+from tests.interpolate._fixpix_reference import fixpix_reference
 from tests.ndfilters._mean_reference import mean_filter_reference
 from tests.ndfilters._reference import _median, median_filter_reference
 
@@ -75,7 +76,7 @@ def test_gold_linear_matches_independent_run_reference(
     original = array.copy()
     # The contract fixes arithmetic order; SciPy interp1d can round differently.
     expected = fixpix_reference(array, mask, use_scipy=False)
-    actual = ndf.fixpix(array, mask)
+    actual = fixpix(array, mask)
     np.testing.assert_array_equal(actual, expected)
     np.testing.assert_array_equal(
         actual[~mask].view(np.uint8), array[~mask].view(np.uint8)
@@ -94,7 +95,7 @@ def test_gold_median_matches_independent_clipped_window_reference(
     array = scene[f"observed_{case}"].astype(dtype)
     mask = scene[f"mask_{case}"]
     original = array.copy()
-    actual = ndf.fixpix(
+    actual = fixpix(
         array,
         mask,
         method="median",
@@ -129,7 +130,7 @@ def test_gold_controls_reconstruct_exact_interior_values(
     mask = scene["control_mask"]
     corrupted = truth.copy()
     corrupted[mask] = np.nan
-    np.testing.assert_array_equal(ndf.fixpix(corrupted, mask, method=method), truth)
+    np.testing.assert_array_equal(fixpix(corrupted, mask, method=method), truth)
     np.testing.assert_array_equal(
         ndf.median_filter(truth)[1:-1, 1:-1], truth[1:-1, 1:-1]
     )

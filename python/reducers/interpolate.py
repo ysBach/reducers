@@ -1,4 +1,4 @@
-"""Mask-directed repair of numerical arrays."""
+"""Fill masked samples from nearby valid samples."""
 
 from __future__ import annotations
 
@@ -8,15 +8,17 @@ from typing import Literal, SupportsIndex
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .._core import ndfilters as _core
-from ._api import BoundaryMode
-from ._linear import KernelArguments, _kernel_arguments
-from ._validation import (
+from ._core import ndfilters as _core
+from .ndfilters._api import BoundaryMode
+from .ndfilters._linear import KernelArguments, _kernel_arguments
+from .ndfilters._validation import (
     _integer_index,
     _normalize_window,
     validate_array,
     validate_filter_arguments,
 )
+
+__all__ = ["fixpix"]
 
 
 def fixpix(

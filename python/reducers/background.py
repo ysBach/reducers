@@ -8,11 +8,14 @@ from typing import Literal, NamedTuple
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .._core import ndfilters as _core
-from ._robust import _finite_real, _pearson
-from ._validation import _integer_index, validate_array
+from ._core import ndfilters as _core
+from .ndfilters._robust import _finite_real, _pearson
+from .ndfilters._validation import _integer_index, validate_array
 
 FloatArray = NDArray[np.float32] | NDArray[np.float64]
+
+
+__all__ = ["MeshBackground", "mesh_background"]
 
 
 class MeshBackground(NamedTuple):
@@ -200,11 +203,11 @@ def mesh_background(
     Examples
     --------
     >>> import numpy as np
-    >>> import reducers.ndfilters as ndf
+    >>> from reducers.background import mesh_background
     >>> rng = np.random.default_rng(0)
     >>> image = 100 + rng.normal(0, 5, (256, 256))
     >>> image[100:110, 100:110] += 1000
-    >>> result = ndf.mesh_background(image, 64)
+    >>> result = mesh_background(image, 64)
     >>> result.mesh_background.shape
     (4, 4)
     >>> bool(abs(result.global_background - 100) < 1)

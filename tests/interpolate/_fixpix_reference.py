@@ -1,4 +1,4 @@
-"""Independent reference implementation for :func:`reducers.ndfilters.fixpix`."""
+"""Independent reference implementation for :func:`reducers.interpolate.fixpix`."""
 
 from __future__ import annotations
 

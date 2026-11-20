@@ -16,7 +16,6 @@ from ._api import (
     std_filter,
     var_filter,
 )
-from ._background import MeshBackground, mesh_background
 from ._derivatives import laplace, prewitt, sobel
 from ._gaussian import (
     gaussian_filter,
@@ -40,7 +39,6 @@ from ._noise import (
     matched_filter,
     nanconvolve_variance,
 )
-from ._repair import fixpix
 from ._robust import (
     biweight_location_filter,
     biweight_scale_filter,
@@ -65,7 +63,6 @@ __all__ = [
     "convolve",
     "convolve_variance",
     "correlate",
-    "fixpix",
     "gaussian_filter",
     "gaussian_gradient_magnitude",
     "gaussian_laplace",
@@ -78,8 +75,6 @@ __all__ = [
     "matched_filter",
     "max_filter",
     "mean_filter",
-    "MeshBackground",
-    "mesh_background",
     "median_filter",
     "min_filter",
     "mode_filter",

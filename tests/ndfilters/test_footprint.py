@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 import reducers.ndfilters as ndf
 from numpy.typing import NDArray
+from reducers.interpolate import fixpix
 from scipy import ndimage
 
 MODES = ("reflect", "constant", "nearest", "mirror", "wrap")
@@ -456,14 +457,14 @@ def test_fixpix_median_footprint_uses_unmasked_samples(
     mask = np.random.default_rng(11).random(values.shape) < 0.3
     values.ravel()[5] = np.nan
     window = {"footprint": footprint, "origin": origin, "mode": mode}
-    actual = ndf.fixpix(values, mask, method="median", **window)
+    actual = fixpix(values, mask, method="median", **window)
     masked = np.where(mask, np.nan, values).astype(dtype)
     expected = np.where(
         mask, ndf.nanmedian_filter(masked, cval=np.nan, **window), values
     )
     np.testing.assert_array_equal(actual, expected)
     with pytest.raises(ValueError, match="either size or footprint"):
-        ndf.fixpix(values, mask, method="median", size=3, footprint=footprint)
+        fixpix(values, mask, method="median", size=3, footprint=footprint)
 
 
 @pytest.mark.parametrize(

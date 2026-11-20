@@ -2,7 +2,7 @@
 
 Each stage follows the definitions in ``docs/background.md`` with plain loops
 and full sorts, so it is slow but easy to audit. Keyword names and defaults are
-those of ``reducers.ndfilters.mesh_background``.
+those of ``reducers.background.mesh_background``.
 """
 
 from __future__ import annotations

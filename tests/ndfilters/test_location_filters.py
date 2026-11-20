@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 import reducers.ndfilters as ndf
 from numpy.typing import NDArray
+from reducers.interpolate import fixpix
 from scipy import ndimage
 
 MODES = ("reflect", "constant", "nearest", "mirror", "wrap")
@@ -369,7 +370,7 @@ def test_fixpix_mean_is_nancorrelate_of_masked_data(
     mask[5, :] = True  # a fully masked row
     original = values.copy()
     weights = KERNELS[kernel]
-    actual = ndf.fixpix(
+    actual = fixpix(
         values, mask, method="mean", kernel=weights, mode=mode, origin=origin
     )
     masked = np.where(mask, np.nan, values).astype(dtype)
@@ -391,7 +392,7 @@ def test_fixpix_mean_forwards_boundary_and_omission_options() -> None:
     mask[[0, 2, 3, 6], [0, 3, 4, 7]] = True
     options = {"mode": "constant", "cval": 0.5, "ignore_inf": True, "min_count": 6}
     weights = KERNELS["odd"]
-    actual = ndf.fixpix(values, mask, method="mean", kernel=weights, **options)
+    actual = fixpix(values, mask, method="mean", kernel=weights, **options)
     expected = ndf.nancorrelate(np.where(mask, np.nan, values), weights, **options)
     np.testing.assert_array_equal(actual, np.where(mask, expected, values))
 
@@ -416,7 +417,7 @@ def test_fixpix_mean_sparse_mask_matches_dense_nancorrelate_bitwise(
     mask[100:106, 50:58] = True  # a cluster whose members share windows
     mask[0, :] = mask[:, -1] = True  # edges exercise every boundary mode
     weights = ndf.kernels.gaussian(1.5, ndim=2)
-    actual = ndf.fixpix(values, mask, kernel=weights, **options)
+    actual = fixpix(values, mask, kernel=weights, **options)
     dense = ndf.nancorrelate(
         np.where(mask, np.nan, values).astype(dtype),
         weights,
@@ -436,7 +437,7 @@ def test_fixpix_mean_without_kernel_is_the_local_nanmean(
 ) -> None:
     values = np.random.default_rng(5).normal(size=(8, 9))
     mask = np.random.default_rng(6).random(values.shape) < 0.3
-    actual = ndf.fixpix(values, mask, method="mean", mode="nearest", **window)
+    actual = fixpix(values, mask, method="mean", mode="nearest", **window)
     expected = ndf.nanmean_filter(
         np.where(mask, np.nan, values), mode="nearest", **window
     )
@@ -475,7 +476,7 @@ def test_fixpix_option_misuse_is_rejected_even_without_bad_pixels(
     mask = np.zeros(values.shape, dtype=bool)
     mask[2, 2] = has_bad_pixels
     with pytest.raises(ValueError, match=match):
-        ndf.fixpix(values, mask, **kwargs)
+        fixpix(values, mask, **kwargs)
 
 
 def test_fixpix_kernel_selects_mean_repair_by_default() -> None:
@@ -484,11 +485,11 @@ def test_fixpix_kernel_selects_mean_repair_by_default() -> None:
     mask[2, 3] = mask[4, 1] = True
     weights = KERNELS["odd"]
     np.testing.assert_array_equal(
-        ndf.fixpix(values, mask, kernel=weights),
-        ndf.fixpix(values, mask, method="mean", kernel=weights),
+        fixpix(values, mask, kernel=weights),
+        fixpix(values, mask, method="mean", kernel=weights),
     )
     np.testing.assert_array_equal(
-        ndf.fixpix(values, mask), ndf.fixpix(values, mask, method="linear")
+        fixpix(values, mask), fixpix(values, mask, method="linear")
     )
 
 
@@ -498,7 +499,7 @@ def test_fixpix_mean_without_bad_pixels_returns_a_copy(
 ) -> None:
     values = np.asfortranarray(np.arange(20.0).reshape(4, 5))
     values[1, 1] = np.nan
-    actual = ndf.fixpix(values, mask, method="mean", kernel=KERNELS["even"])
+    actual = fixpix(values, mask, method="mean", kernel=KERNELS["even"])
     assert not np.shares_memory(actual, values)
     assert actual.flags.c_contiguous
     assert actual.flags.writeable
