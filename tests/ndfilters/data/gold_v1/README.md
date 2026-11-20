@@ -34,18 +34,18 @@ approximation, not a calibrated detector model.
 
 ## Use
 
-From the repository root, with NumPy and a built ndfiltrs in the chosen environment:
+From the repository root, with NumPy and a built reducers in the chosen environment:
 
 ```python
 import numpy as np
-import ndfiltrs as nf
+from reducers.interpolate import fixpix
 
-with np.load("tests/data/gold_v1/scene.npz", allow_pickle=False) as scene:
+with np.load("tests/ndfilters/data/gold_v1/scene.npz", allow_pickle=False) as scene:
     image = scene["observed_sparse"]
     bad = scene["mask_sparse"]
     clean = scene["clean"]
 
-repaired = nf.fixpix(
+repaired = fixpix(
     image, bad, method="median", size=3, mode="constant", min_count=3, ignore_inf=True
 )
 ```
@@ -90,7 +90,7 @@ makes intent reproducible, but floating transcendental operations and normal
 sampling can vary with platform or NumPy version. The stored fixture is the
 cross-platform authority. `manifest.json` records per-array and archive hashes,
 generator identity, and the generation environment. Reconstruction comparisons
-must not silently regenerate expected arrays from ndfiltrs itself.
+must not silently regenerate expected arrays from reducers itself.
 
 This fixture is 2-D and deliberately synthetic. Existing small-array tests
 remain responsible for other dimensions, layouts, dtype extremes, arithmetic

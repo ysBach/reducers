@@ -11,11 +11,14 @@ from pathlib import Path
 
 import numpy as np
 import reducers
+import reducers.ndfilters as ndf
 from reducers import _core
+from reducers.background import mesh_background
+from reducers.interpolate import fixpix
 
 
 def main() -> None:
-    """Verify installed paths, version, license, and representative reductions.
+    """Verify installed paths, version, licenses, reductions, and filters.
 
     Raises
     ------
@@ -31,8 +34,9 @@ def main() -> None:
         assert (
             Path(module.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
         )
-    license_file = files("reducers").joinpath("licenses/imcombiners-BSD-3-Clause.txt")
-    assert "Redistribution and use" in license_file.read_text(encoding="utf-8")
+    for name in ("imcombiners", "astroimred"):
+        license_file = files("reducers").joinpath(f"licenses/{name}-BSD-3-Clause.txt")
+        assert "Redistribution and use" in license_file.read_text(encoding="utf-8")
     for dtype in (np.float32, np.float64):
         values = np.array([1, 2, 9], dtype=dtype)
         assert reducers.mean(values) == 4
@@ -48,6 +52,14 @@ def main() -> None:
         stack = samples.reshape(5, 1, 1)
         assert reducers.sigclip_combine(stack, combine="median", sigma=2)[0, 0] == 2.5
         assert reducers.SigClip(sigma=2).apply(stack)[0][-1, 0, 0]
+        image = np.array([[1, 1, 1], [1, 9, 1], [1, 1, 1]], dtype=dtype)
+        assert ndf.median_filter(image, size=3)[1, 1] == 1
+        np.testing.assert_array_equal(
+            fixpix(np.array([1, 0, 3], dtype=dtype), np.array([False, True, False])),
+            [1, 2, 3],
+        )
+        flat = np.full((64, 64), 5, dtype=dtype)
+        assert np.allclose(mesh_background(flat, 32).background, 5)
     logging.info("Installed reducers %s passed smoke checks", expected)
 
 
