@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 import reducers.ndfilters.kernels as kernels
 from scipy.stats import multivariate_normal, multivariate_t
 
@@ -61,9 +61,9 @@ def test_box_even_size_and_raw_weights() -> None:
 def test_generated_weights_work_with_convolution_functions() -> None:
     image = np.ones((5, 5), dtype=np.float64)
     weights = kernels.gaussian(0.8, ndim=2)
-    np.testing.assert_allclose(nf.convolve(image, weights), image)
+    np.testing.assert_allclose(ndf.convolve(image, weights), image)
     image[2, 2] = np.nan
-    np.testing.assert_allclose(nf.nanconvolve(image, weights), 1.0)
+    np.testing.assert_allclose(ndf.nanconvolve(image, weights), 1.0)
 
 
 def test_tophat_extent_is_smallest_for_each_oversampling_factor() -> None:

@@ -15,7 +15,7 @@ def test_fresh_process_observes_rayon_thread_count(threads: int) -> None:
         [
             sys.executable,
             "-c",
-            "import reducers.ndfilters as nf; print(nf.get_num_threads())",
+            "import reducers as rd; print(rd.get_num_threads())",
         ],
         check=True,
         capture_output=True,
@@ -58,13 +58,13 @@ def test_output_is_bitwise_identical_across_thread_counts(
 import hashlib
 import sys
 import numpy as np
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 rng = np.random.default_rng(319)
 values = rng.normal(size=(17, 19)).astype(getattr(np, sys.argv[1]))
 values[::5, ::4] = np.nan
 values[1::6, 2::7] = np.inf
-function = getattr(nf, sys.argv[2])
+function = getattr(ndf, sys.argv[2])
 kwargs = {}
 if sys.argv[2].startswith("nan"):
     kwargs["ignore_inf"] = sys.argv[3] == "true"

@@ -2,7 +2,6 @@
 
 from . import kernels
 from ._api import (
-    get_num_threads,
     max_filter,
     mean_filter,
     median_filter,
@@ -70,7 +69,6 @@ __all__ = [
     "gaussian_filter",
     "gaussian_gradient_magnitude",
     "gaussian_laplace",
-    "get_num_threads",
     "grey_closing",
     "grey_dilation",
     "grey_opening",

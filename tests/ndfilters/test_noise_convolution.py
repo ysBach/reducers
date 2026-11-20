@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 from scipy import stats
 
 from tests.ndfilters._noise_reference import noise_reference
@@ -54,7 +54,7 @@ def test_raw_sum_variance_matches_exact_reference(
 ) -> None:
     data, noise, weights = _inputs(shape, dtype)
     weights = weights - 0.5  # Signed coefficients.
-    value, variance = nf.convolve_variance(
+    value, variance = ndf.convolve_variance(
         data, noise, weights, mode=mode, cval=1.25, correlate=correlate
     )
     expected = noise_reference(
@@ -62,7 +62,7 @@ def test_raw_sum_variance_matches_exact_reference(
     )
     _assert_close(value, expected[0])
     _assert_close(variance, expected[1])
-    plain = nf.correlate if correlate else nf.convolve
+    plain = ndf.correlate if correlate else ndf.convolve
     np.testing.assert_array_equal(value, plain(data, weights, mode=mode, cval=1.25))
 
 
@@ -79,7 +79,7 @@ def test_normalized_variance_matches_exact_reference(
         with np.errstate(divide="ignore", invalid="ignore"):
             noise = np.where(noise >= 0, 1 / noise, noise).astype(dtype)
     for cval in (np.nan, 0.5):
-        value, variance = nf.nanconvolve_variance(
+        value, variance = ndf.nanconvolve_variance(
             data,
             noise,
             weights,
@@ -112,7 +112,7 @@ def test_matched_filter_matches_exact_reference(
 ) -> None:
     data, noise, weights = _inputs(shape, dtype)
     weights = weights - 0.5
-    result = nf.matched_filter(
+    result = ndf.matched_filter(
         data,
         noise,
         weights,
@@ -142,14 +142,14 @@ def test_noise_that_omits_nothing_keeps_nanconvolve_bitwise() -> None:
     rng = np.random.default_rng(5)
     data = rng.normal(size=(9, 11))
     data[rng.random(data.shape) < 0.2] = np.nan
-    weights = nf.kernels.gaussian(1.2, ndim=2, radius=2)
-    value, _ = nf.nanconvolve_variance(data, np.ones_like(data), weights)
-    np.testing.assert_array_equal(value, nf.nanconvolve(data, weights))
+    weights = ndf.kernels.gaussian(1.2, ndim=2, radius=2)
+    value, _ = ndf.nanconvolve_variance(data, np.ones_like(data), weights)
+    np.testing.assert_array_equal(value, ndf.nanconvolve(data, weights))
 
 
 def test_boundary_repeats_add_weights_before_squaring() -> None:
     # Reflect reads pixel 0 through two taps at output 0.
-    value, variance = nf.convolve_variance(
+    value, variance = ndf.convolve_variance(
         np.array([1.0, 2.0, 4.0]), np.array([1.0, 10.0, 100.0]), [3.0, 2.0, 1.0]
     )
     np.testing.assert_array_equal(value, [9.0, 17.0, 22.0])
@@ -159,29 +159,29 @@ def test_boundary_repeats_add_weights_before_squaring() -> None:
 def test_uniform_noise_gives_equal_snr_for_both_weightings() -> None:
     rng = np.random.default_rng(11)
     data = rng.normal(size=(16, 16))
-    template = nf.kernels.gaussian(1.5, ndim=2, radius=3)
+    template = ndf.kernels.gaussian(1.5, ndim=2, radius=3)
     noise = np.full(data.shape, 2.25)
-    ivar = nf.matched_filter(data, noise, template)
-    kernel = nf.matched_filter(data, noise, template, weighting="kernel")
+    ivar = ndf.matched_filter(data, noise, template)
+    kernel = ndf.matched_filter(data, noise, template, weighting="kernel")
     np.testing.assert_allclose(ivar.snr, kernel.snr, rtol=1e-12)
     np.testing.assert_allclose(ivar.amplitude, kernel.amplitude, rtol=1e-12)
     # S/N of the raw sum is the same ratio, because normalization cancels.
-    value, variance = nf.convolve_variance(data, noise, template, correlate=True)
+    value, variance = ndf.convolve_variance(data, noise, template, correlate=True)
     np.testing.assert_allclose(kernel.snr, value / np.sqrt(variance), rtol=1e-12)
 
 
 def test_constant_boundary_samples_are_exact_or_omitted() -> None:
     data = np.array([2.0, 4.0])
     noise = np.array([1.0, 3.0])
-    value, variance = nf.convolve_variance(
+    value, variance = ndf.convolve_variance(
         data, noise, [1.0, 1.0, 1.0], mode="constant", cval=5.0
     )
     np.testing.assert_array_equal(value, [11.0, 11.0])
     np.testing.assert_array_equal(variance, [4.0, 4.0])
     # Inverse-variance weighting gives zero-variance padding infinite weight, so
     # it is omitted: the output equals the unpadded fit.
-    padded = nf.matched_filter(data, noise, [1.0, 1.0, 1.0], mode="constant", cval=5.0)
-    exterior = nf.matched_filter(
+    padded = ndf.matched_filter(data, noise, [1.0, 1.0, 1.0], mode="constant", cval=5.0)
+    exterior = ndf.matched_filter(
         data, noise, [1.0, 1.0, 1.0], mode="constant", cval=np.nan
     )
     np.testing.assert_array_equal(padded.amplitude, exterior.amplitude)
@@ -189,11 +189,11 @@ def test_constant_boundary_samples_are_exact_or_omitted() -> None:
 
 @pytest.mark.parametrize("dtype", DTYPES)
 def test_matched_filter_recovers_point_source(dtype: type[np.floating]) -> None:
-    template = nf.kernels.gaussian(1.3, ndim=2, radius=4)
+    template = ndf.kernels.gaussian(1.3, ndim=2, radius=4)
     image = np.zeros((21, 21), dtype=dtype)
     image[6:15, 6:15] = 7.5 * template
     variance = np.linspace(0.5, 2.0, image.size).reshape(image.shape).astype(dtype)
-    result = nf.matched_filter(image, variance, template)
+    result = ndf.matched_filter(image, variance, template)
     tolerance = 10 * float(np.finfo(dtype).eps)
     assert result.amplitude[10, 10] == pytest.approx(7.5, rel=tolerance)
     assert np.argmax(result.snr) == np.ravel_multi_index((10, 10), image.shape)
@@ -226,7 +226,7 @@ def test_propagated_variance_matches_monte_carlo() -> None:
     variance = rng.uniform(0.2, 5.0, size=shape)
     missing = rng.random(shape) < 0.15
     missing[:4, :4] = False  # Keep the corner check below free of omissions.
-    template = nf.kernels.gaussian(1.4, ndim=2, radius=3)
+    template = ndf.kernels.gaussian(1.4, ndim=2, radius=3)
     weights = template + 0.01  # Unequal weights on every tap.
     signal = 3.0 * np.pad(template, ((5, 6), (6, 7)))
     data = signal + np.sqrt(variance) * rng.standard_normal((realizations, *shape))
@@ -234,10 +234,12 @@ def test_propagated_variance_matches_monte_carlo() -> None:
     stacked_noise = np.broadcast_to(variance, data.shape)
     cube = (1, *weights.shape)
 
-    means, mean_variance = nf.nanconvolve_variance(
+    means, mean_variance = ndf.nanconvolve_variance(
         data, stacked_noise, weights.reshape(cube), mode="reflect", min_count=5
     )
-    fit = nf.matched_filter(data, stacked_noise, template.reshape(cube), mode="reflect")
+    fit = ndf.matched_filter(
+        data, stacked_noise, template.reshape(cube), mode="reflect"
+    )
     checks = [
         (means, mean_variance[0]),
         (fit.amplitude, fit.variance[0]),
@@ -253,7 +255,7 @@ def test_propagated_variance_matches_monte_carlo() -> None:
     z = error / np.sqrt(fit.variance[0][center] / realizations)
     assert abs(z) < stats.norm.ppf(1 - 0.5e-6)
     # Under pure noise, the signal-to-noise ratio has unit variance.
-    noise_only = nf.matched_filter(
+    noise_only = ndf.matched_filter(
         data - signal, stacked_noise, template.reshape(cube), mode="reflect"
     )
     ratio = noise_only.snr.var(axis=0, ddof=1)[valid]
@@ -271,39 +273,39 @@ def test_propagated_variance_matches_monte_carlo() -> None:
 @pytest.mark.parametrize(
     ("call", "error", "match"),
     [
-        (lambda: nf.convolve_variance([1.0, 2.0], [1.0], [1.0]), ValueError, "shape"),
+        (lambda: ndf.convolve_variance([1.0, 2.0], [1.0], [1.0]), ValueError, "shape"),
         (
-            lambda: nf.convolve_variance([1.0], [1.0], [1.0], noise_type="rms"),
+            lambda: ndf.convolve_variance([1.0], [1.0], [1.0], noise_type="rms"),
             ValueError,
             "noise_type",
         ),
         (
-            lambda: nf.convolve_variance([1.0], np.ma.masked_array([1.0]), [1.0]),
+            lambda: ndf.convolve_variance([1.0], np.ma.masked_array([1.0]), [1.0]),
             TypeError,
             "masked",
         ),
         (
-            lambda: nf.nanconvolve_variance([1.0], [1.0], [-1.0]),
+            lambda: ndf.nanconvolve_variance([1.0], [1.0], [-1.0]),
             ValueError,
             "nonnegative",
         ),
         (
-            lambda: nf.matched_filter([1.0], [1.0], [0.0]),
+            lambda: ndf.matched_filter([1.0], [1.0], [0.0]),
             ValueError,
             "nonzero",
         ),
         (
-            lambda: nf.matched_filter([1.0], [1.0], [1.0], weighting="optimal"),
+            lambda: ndf.matched_filter([1.0], [1.0], [1.0], weighting="optimal"),
             ValueError,
             "weighting",
         ),
         (
-            lambda: nf.matched_filter([1.0], [1.0], [1.0], min_count=2),
+            lambda: ndf.matched_filter([1.0], [1.0], [1.0], min_count=2),
             ValueError,
             "min_count",
         ),
         (
-            lambda: nf.convolve_variance([1.0], [True], [1.0]),
+            lambda: ndf.convolve_variance([1.0], [True], [1.0]),
             TypeError,
             "real",
         ),
@@ -316,5 +318,5 @@ def test_invalid_arguments_are_rejected(call, error: type, match: str) -> None:
 
 def test_empty_arrays_return_empty_outputs() -> None:
     data = np.empty((0, 3))
-    value, variance = nf.convolve_variance(data, data, np.ones((1, 3)))
+    value, variance = ndf.convolve_variance(data, data, np.ones((1, 3)))
     assert value.shape == variance.shape == (0, 3)

@@ -1011,18 +1011,3 @@ def rank_filter(
         arguments,
         parameter=position % arguments.count,
     )
-
-
-def get_num_threads() -> int:
-    """Return the number of threads in Rayon's global pool.
-
-    Returns
-    -------
-    int
-        Current global Rayon thread count.
-
-    Notes
-    -----
-    Set `RAYON_NUM_THREADS` before the first Rayon-using call in the process.
-    """
-    return _core.get_num_threads()

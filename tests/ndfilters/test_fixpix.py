@@ -8,7 +8,7 @@ import operator
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 from tests.ndfilters._fixpix_reference import fixpix_reference
 
@@ -54,7 +54,7 @@ def _assert_matches_reference(
 
 
 def test_public_signature_is_explicit() -> None:
-    signature = inspect.signature(nf.fixpix)
+    signature = inspect.signature(ndf.fixpix)
     assert list(signature.parameters) == [
         "array",
         "mask",
@@ -86,7 +86,7 @@ def test_exhaustive_small_2d_masks(
     values = np.asarray([[0.25, 1.5, 9.75], [2.0, 6.25, 11.5]], dtype=dtype)
     for priority in (None, (0, 1), (1, 0)):
         expected = fixpix_reference(values, mask, priority=priority)
-        actual = nf.fixpix(values, mask, priority=priority)
+        actual = ndf.fixpix(values, mask, priority=priority)
         _assert_matches_reference(actual, expected, exact=True)
 
 
@@ -97,7 +97,7 @@ def test_numeric_masks_are_cast_to_bool(
     values = np.asarray([1.0, 0.0, 5.0, 9.0], dtype=dtype)
     numeric_mask = np.asarray([0, 2, -1, 0], dtype=np.int16)
     expected = fixpix_reference(values, numeric_mask)
-    actual = nf.fixpix(values, numeric_mask)
+    actual = ndf.fixpix(values, numeric_mask)
     _assert_matches_reference(actual, expected, exact=True)
 
 
@@ -118,7 +118,7 @@ def test_seeded_random_nd_inputs_match_all_priority_permutations(
         mask = rng.random(shape) < 0.38
         for priority in itertools.permutations(range(len(shape))):
             expected = fixpix_reference(values, mask, priority=priority)
-            actual = nf.fixpix(values, mask, priority=priority)
+            actual = ndf.fixpix(values, mask, priority=priority)
             _assert_matches_reference(actual, expected)
 
 
@@ -141,7 +141,7 @@ def test_crossing_runs_replay_the_whole_span_in_original_c_order(
     mask[2, 1:4] = True
     mask[1:4, 2] = True
     expected = fixpix_reference(values, mask)
-    actual = nf.fixpix(values, mask)
+    actual = ndf.fixpix(values, mask)
     _assert_matches_reference(actual, expected, exact=True)
 
 
@@ -162,7 +162,7 @@ def test_last_occurrence_of_repeated_span_wins_over_crossing_run(
         [[20, 20, 30, 40], [400, 400, 400, 400], [60, 60, 70, 80], [90, 100, 110, 120]],
         dtype=dtype,
     )
-    np.testing.assert_array_equal(nf.fixpix(values, mask), expected)
+    np.testing.assert_array_equal(ndf.fixpix(values, mask), expected)
     np.testing.assert_array_equal(fixpix_reference(values, mask), expected)
 
 
@@ -180,7 +180,7 @@ def test_edges_and_full_axes_follow_legacy_endpoint_rules(
     for mask_values, expected_values in cases:
         mask = np.asarray(mask_values, dtype=bool)
         expected = fixpix_reference(values, mask)
-        actual = nf.fixpix(values, mask)
+        actual = ndf.fixpix(values, mask)
         np.testing.assert_array_equal(actual, np.asarray(expected_values, dtype=dtype))
         np.testing.assert_array_equal(actual, expected)
 
@@ -198,7 +198,7 @@ def test_strided_array_and_mask_are_accepted_without_mutation(
     mask_before = mask.copy()
     expected = fixpix_reference(values, mask, priority=(2, 0, 1))
 
-    actual = nf.fixpix(values, mask, priority=[2, 0, 1])
+    actual = ndf.fixpix(values, mask, priority=[2, 0, 1])
 
     _assert_matches_reference(actual, expected, exact=True)
     assert actual.flags.c_contiguous
@@ -216,8 +216,8 @@ def test_no_mask_and_empty_inputs_return_owned_copies(
 ) -> None:
     values = np.arange(6, dtype=dtype).reshape(2, 3)
     for actual in (
-        nf.fixpix(values),
-        nf.fixpix(values, np.zeros_like(values, dtype=bool)),
+        ndf.fixpix(values),
+        ndf.fixpix(values, np.zeros_like(values, dtype=bool)),
     ):
         np.testing.assert_array_equal(actual, values)
         assert actual is not values
@@ -228,7 +228,7 @@ def test_no_mask_and_empty_inputs_return_owned_copies(
 
     empty = np.empty((0, 3, 2), dtype=dtype)
     empty_mask = np.empty(empty.shape, dtype=bool)
-    actual = nf.fixpix(empty, empty_mask)
+    actual = ndf.fixpix(empty, empty_mask)
     assert actual.shape == empty.shape
     assert actual.dtype == dtype
     assert actual.size == 0
@@ -243,7 +243,7 @@ def test_unmasked_nan_is_not_implicitly_repaired(
 ) -> None:
     values = np.asarray([1.0, np.nan, 3.0, 4.0], dtype=dtype)
     mask = np.zeros(values.shape, dtype=bool)
-    actual = nf.fixpix(values, mask)
+    actual = ndf.fixpix(values, mask)
     np.testing.assert_array_equal(actual, values)
     assert np.isnan(actual[1])
 
@@ -264,7 +264,7 @@ def test_nonfinite_and_extreme_endpoints_use_f64_legacy_arithmetic(
         values = np.asarray(values_values, dtype=dtype)
         mask = np.asarray(mask_values, dtype=bool)
         expected = fixpix_reference(values, mask)
-        actual = nf.fixpix(values, mask)
+        actual = ndf.fixpix(values, mask)
         np.testing.assert_array_equal(actual, expected)
 
 
@@ -272,9 +272,9 @@ def test_noncanonical_bool_bytes_are_read_as_normalized_mask_values() -> None:
     values = np.asarray([2.0, 99.0, 6.0], dtype=np.float64)
     raw = np.asarray([0, 255, 0], dtype=np.uint8)
     mask = raw.view(np.bool_)
-    expected = nf.fixpix(values, raw != 0)
+    expected = ndf.fixpix(values, raw != 0)
 
-    actual = nf.fixpix(values, mask)
+    actual = ndf.fixpix(values, mask)
 
     np.testing.assert_array_equal(actual.view(np.uint8), expected.view(np.uint8))
 
@@ -282,19 +282,19 @@ def test_noncanonical_bool_bytes_are_read_as_normalized_mask_values() -> None:
 @pytest.mark.parametrize("value", [np.array(1.0), 1.0])
 def test_rank_zero_is_rejected(value: object) -> None:
     with pytest.raises(ValueError, match="at least one dimension"):
-        nf.fixpix(value)
+        ndf.fixpix(value)
 
 
 @pytest.mark.parametrize("dtype", [np.int64, np.bool_, np.complex128, np.float16])
 def test_unsupported_array_dtypes_are_rejected(dtype: np.dtype) -> None:
     with pytest.raises(TypeError, match="float32 or float64"):
-        nf.fixpix(np.ones(3, dtype=dtype))
+        ndf.fixpix(np.ones(3, dtype=dtype))
 
 
 def test_non_native_array_byte_order_is_rejected() -> None:
     dtype = np.dtype(">f8" if np.little_endian else "<f8")
     with pytest.raises(TypeError, match="native-endian"):
-        nf.fixpix(np.ones(3, dtype=dtype))
+        ndf.fixpix(np.ones(3, dtype=dtype))
 
 
 def test_unaligned_array_is_rejected() -> None:
@@ -302,24 +302,24 @@ def test_unaligned_array_is_rejected() -> None:
     values = np.ndarray(3, dtype=np.float64, buffer=buffer, offset=1)
     assert not values.flags.aligned
     with pytest.raises(ValueError, match="aligned"):
-        nf.fixpix(values)
+        ndf.fixpix(values)
 
 
 def test_masked_arrays_are_rejected_without_discarding_their_masks() -> None:
     values = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
     mask = np.ma.array([False, True, False], mask=[False, False, True])
     with pytest.raises(TypeError, match="masked arrays"):
-        nf.fixpix(values)
+        ndf.fixpix(values)
     with pytest.raises(TypeError, match="masked arrays"):
-        nf.fixpix(np.asarray(values.data), mask)
+        ndf.fixpix(np.asarray(values.data), mask)
 
 
 def test_mask_must_be_numeric_or_boolean_and_match_shape() -> None:
     values = np.arange(3.0)
     with pytest.raises(TypeError, match="mask"):
-        nf.fixpix(values, np.asarray(["", "x", ""]))
+        ndf.fixpix(values, np.asarray(["", "x", ""]))
     with pytest.raises(ValueError, match="shape"):
-        nf.fixpix(values, np.zeros((3, 1), dtype=bool))
+        ndf.fixpix(values, np.zeros((3, 1), dtype=bool))
 
 
 def test_priority_accepts_integer_index_values() -> None:
@@ -329,7 +329,7 @@ def test_priority_accepts_integer_index_values() -> None:
     priority = [IndexValue(2), np.int64(0), 1]
     assert tuple(operator.index(value) for value in priority) == (2, 0, 1)
     expected = fixpix_reference(values, mask, priority=(2, 0, 1))
-    actual = nf.fixpix(values, mask, priority=priority)
+    actual = ndf.fixpix(values, mask, priority=priority)
     _assert_matches_reference(actual, expected, exact=True)
 
 
@@ -350,4 +350,4 @@ def test_priority_accepts_integer_index_values() -> None:
 def test_invalid_priorities_are_rejected(priority: object) -> None:
     values = np.zeros((2, 2, 2), dtype=np.float64)
     with pytest.raises((TypeError, ValueError)):
-        nf.fixpix(values, priority=priority)
+        ndf.fixpix(values, priority=priority)

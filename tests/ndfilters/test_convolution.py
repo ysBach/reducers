@@ -7,14 +7,14 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 from scipy import ndimage
 
 from tests.ndfilters._convolution_reference import convolution_reference
 from tests.ndfilters._reference import MODES
 
-RAW = (nf.convolve, nf.correlate)
-NORMALIZED = (nf.nanconvolve, nf.nancorrelate)
+RAW = (ndf.convolve, ndf.correlate)
+NORMALIZED = (ndf.nanconvolve, ndf.nancorrelate)
 FUNCTIONS = RAW + NORMALIZED
 DTYPES = (np.float32, np.float64)
 
@@ -39,10 +39,10 @@ def test_explicit_weighted_filter_signatures(function: Callable) -> None:
 @pytest.mark.parametrize(
     ("function", "weights", "expected"),
     [
-        (nf.correlate, [1, 2, 4], [10, 17, 24, 11]),
-        (nf.convolve, [1, 2, 4], [4, 11, 18, 20]),
-        (nf.correlate, [1, 3], [3, 7, 11, 15]),
-        (nf.convolve, [1, 3], [5, 9, 13, 12]),
+        (ndf.correlate, [1, 2, 4], [10, 17, 24, 11]),
+        (ndf.convolve, [1, 2, 4], [4, 11, 18, 20]),
+        (ndf.correlate, [1, 3], [3, 7, 11, 15]),
+        (ndf.convolve, [1, 3], [5, 9, 13, 12]),
     ],
 )
 def test_asymmetric_and_even_kernel_orientation(
@@ -69,7 +69,7 @@ def test_raw_windows_match_exact_reference_and_scipy(
         (mode,) * array.ndim,
         cval=1.25,
         origin=origin,
-        correlate=function is nf.correlate,
+        correlate=function is ndf.correlate,
     )
     actual = function(array, weights, mode=mode, cval=1.25, origin=origin)
     np.testing.assert_array_equal(actual, expected)
@@ -114,7 +114,7 @@ def test_normalized_omission_matches_exact_weighted_average(
             array,
             weights,
             mode,
-            correlate=function is nf.nancorrelate,
+            correlate=function is ndf.nancorrelate,
             omit_nan=True,
             **options,
         )
@@ -191,7 +191,7 @@ def test_raw_compensation_product_overflow_cancellation_and_subnormals(
         array = np.array(values, dtype=dtype)
         weights = np.array(taps, dtype=float)
         expected = convolution_reference(
-            array, weights, ("wrap",), correlate=function is nf.correlate
+            array, weights, ("wrap",), correlate=function is ndf.correlate
         )
         actual = function(array, weights, mode="wrap")
         np.testing.assert_allclose(
@@ -217,7 +217,7 @@ def test_normalized_extreme_weights_preserve_representable_results(
             array,
             weights,
             ("wrap",),
-            correlate=function is nf.nancorrelate,
+            correlate=function is ndf.nancorrelate,
             omit_nan=True,
         )
         actual = function(array, weights, mode="wrap")

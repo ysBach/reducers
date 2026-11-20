@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 from reducers._core import ndfilters as _core
 
 
@@ -24,7 +24,7 @@ def test_public_layout_paths_return_owned_c_arrays(
     source = np.arange(24.0, dtype=np.float64).reshape(4, 6)
     view = view_factory(source)
     view.flags.writeable = False
-    result = nf.median_filter(view, size=1)
+    result = ndf.median_filter(view, size=1)
     np.testing.assert_array_equal(result, view)
     assert result.flags.c_contiguous
     assert result.flags.aligned
@@ -38,7 +38,7 @@ def test_public_unaligned_input_is_rejected() -> None:
     value = np.ndarray(3, dtype=np.float64, buffer=buffer, offset=1)
     assert not value.flags.aligned
     with pytest.raises(ValueError, match="aligned"):
-        nf.median_filter(value, size=1)
+        ndf.median_filter(value, size=1)
 
 
 def test_ndarray_subclass_returns_plain_ndarray() -> None:
@@ -46,13 +46,13 @@ def test_ndarray_subclass_returns_plain_ndarray() -> None:
         pass
 
     value = np.arange(3.0).view(Subclass)
-    result = nf.median_filter(value, size=1)
+    result = ndf.median_filter(value, size=1)
     assert type(result) is np.ndarray
 
 
 def test_empty_shape_returns_new_validated_array() -> None:
     value = np.empty((0, 3), dtype=np.float32)
-    result = nf.median_filter(value, size=(3, 3), mode=("wrap", "mirror"))
+    result = ndf.median_filter(value, size=(3, 3), mode=("wrap", "mirror"))
     assert result.shape == (0, 3)
     assert result.dtype == np.float32
     assert result is not value
@@ -64,7 +64,7 @@ def test_zero_length_axis_in_any_position_returns_owned_output(
     shape: tuple[int, ...],
 ) -> None:
     value = np.empty(shape, dtype=np.float64)
-    result = nf.median_filter(value, size=3, mode="wrap")
+    result = ndf.median_filter(value, size=3, mode="wrap")
     assert result.shape == shape
     assert result.size == 0
     assert result.flags.owndata
@@ -97,7 +97,7 @@ def test_output_allocation_never_returns_or_overwrites_external_alias(
         return external
 
     monkeypatch.setattr(np, "empty", return_external_alias)
-    result = nf.median_filter(np.array([1.0, 2.0, 3.0]), 1)
+    result = ndf.median_filter(np.array([1.0, 2.0, 3.0]), 1)
 
     np.testing.assert_array_equal(result, [1.0, 2.0, 3.0])
     np.testing.assert_array_equal(external, [99.0, 99.0, 99.0])

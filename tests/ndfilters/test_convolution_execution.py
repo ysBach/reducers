@@ -36,7 +36,8 @@ def test_weighted_and_gaussian_outputs_are_bitwise_identical_across_threads(
         import json
         import sys
 
-        import reducers.ndfilters as nf
+        import reducers as rd
+        import reducers.ndfilters as ndf
         import numpy as np
 
         rng = np.random.default_rng(20260907)
@@ -47,28 +48,28 @@ def test_weighted_and_gaussian_outputs_are_bitwise_identical_across_threads(
         signed = np.array([[0, 1, -2, 4], [3, 0, -1, 2], [1, -4, 2, 0.]])
         positive = np.abs(signed)
         results = {
-            "convolve": nf.convolve(values, signed, mode=("mirror", "wrap")),
-            "correlate": nf.correlate(values, signed, mode=("mirror", "wrap")),
-            "nanconvolve": nf.nanconvolve(
+            "convolve": ndf.convolve(values, signed, mode=("mirror", "wrap")),
+            "correlate": ndf.correlate(values, signed, mode=("mirror", "wrap")),
+            "nanconvolve": ndf.nanconvolve(
                 values, positive, mode=("mirror", "wrap"), ignore_inf=True,
                 min_count=3,
             ),
-            "nancorrelate": nf.nancorrelate(
+            "nancorrelate": ndf.nancorrelate(
                 values, positive, mode=("mirror", "wrap"), ignore_inf=True,
                 min_count=3,
             ),
-            "gaussian_filter": nf.gaussian_filter(
+            "gaussian_filter": ndf.gaussian_filter(
                 values, (0.8, 1.1), radius=(1, 2), order=(1, 0),
                 mode=("mirror", "wrap"),
             ),
-            "nangaussian_filter": nf.nangaussian_filter(
+            "nangaussian_filter": ndf.nangaussian_filter(
                 values, (0.8, 1.1), radius=(1, 2), ignore_inf=True,
                 min_count=3, mode=("mirror", "wrap"),
             ),
-            "gaussian_laplace": nf.gaussian_laplace(
+            "gaussian_laplace": ndf.gaussian_laplace(
                 values, (0.8, 1.1), radius=(1, 2), mode=("mirror", "wrap"),
             ),
-            "gaussian_gradient_magnitude": nf.gaussian_gradient_magnitude(
+            "gaussian_gradient_magnitude": ndf.gaussian_gradient_magnitude(
                 values, (0.8, 1.1), radius=(1, 2), mode=("mirror", "wrap"),
             ),
         }
@@ -77,7 +78,7 @@ def test_weighted_and_gaussian_outputs_are_bitwise_identical_across_threads(
             assert np.ptp(result[np.isfinite(result)]) > 0, name
             assert result.dtype == values.dtype, name
         print(json.dumps({
-            "threads": nf.get_num_threads(),
+            "threads": rd.get_num_threads(),
             "digests": {
                 name: hashlib.sha256(result.tobytes()).hexdigest()
                 for name, result in results.items()

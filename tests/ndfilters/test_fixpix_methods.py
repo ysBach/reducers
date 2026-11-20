@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 MODES = ("reflect", "constant", "nearest", "mirror", "wrap")
 DTYPES = (np.float32, np.float64)
@@ -24,7 +24,7 @@ def _median_mask_exclusion_reference(
     bad = np.asarray(mask != 0, dtype=bool)
     masked_input = np.array(array, copy=True, order="C")
     masked_input[bad] = np.nan
-    filtered = nf.nanmedian_filter(
+    filtered = ndf.nanmedian_filter(
         masked_input,
         size=size,
         mode=mode,
@@ -57,7 +57,7 @@ def test_median_defaults_match_mask_exclusion_oracle(
     )
 
     original = values.copy()
-    actual = nf.fixpix(values, mask, method="median")
+    actual = ndf.fixpix(values, mask, method="median")
 
     np.testing.assert_array_equal(actual, expected)
     np.testing.assert_array_equal(values, original)
@@ -89,7 +89,7 @@ def test_median_matches_nanmedian_mask_exclusion_for_all_boundary_modes(
         min_count=4,
     )
 
-    actual = nf.fixpix(
+    actual = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -127,7 +127,7 @@ def test_median_accepts_mixed_nd_configuration_and_omits_nan(
         min_count=2,
     )
 
-    actual = nf.fixpix(
+    actual = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -150,7 +150,7 @@ def test_median_never_uses_repaired_values_as_inputs(
     mask = np.array([False, True, True, False])
     expected = np.asarray([0.0, 0.0, 10.0, 10.0], dtype=dtype)
 
-    actual = nf.fixpix(
+    actual = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -182,7 +182,7 @@ def test_median_edge_cval_and_infinity_policy_are_explicit(
         ignore_inf=False,
         min_count=1,
     )
-    edge_actual = nf.fixpix(
+    edge_actual = ndf.fixpix(
         edge_values,
         edge_mask,
         method="median",
@@ -196,7 +196,7 @@ def test_median_edge_cval_and_infinity_policy_are_explicit(
 
     inf_values = np.asarray([np.inf, 99.0, 2.0], dtype=dtype)
     inf_mask = np.array([False, True, False])
-    retained = nf.fixpix(
+    retained = ndf.fixpix(
         inf_values,
         inf_mask,
         method="median",
@@ -206,7 +206,7 @@ def test_median_edge_cval_and_infinity_policy_are_explicit(
         ignore_inf=False,
         min_count=1,
     )
-    omitted = nf.fixpix(
+    omitted = ndf.fixpix(
         inf_values,
         inf_mask,
         method="median",
@@ -226,7 +226,7 @@ def test_min_count_counts_duplicate_mapped_samples(
 ) -> None:
     values = np.asarray([99.0, 7.0], dtype=dtype)
     mask = np.array([True, False])
-    enough = nf.fixpix(
+    enough = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -235,7 +235,7 @@ def test_min_count_counts_duplicate_mapped_samples(
         cval=np.nan,
         min_count=2,
     )
-    insufficient = nf.fixpix(
+    insufficient = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -273,7 +273,7 @@ def test_median_accepts_strided_inputs_and_preserves_unmasked_values(
         min_count=1,
     )
 
-    actual = nf.fixpix(
+    actual = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -307,7 +307,7 @@ def test_noncanonical_bool_mask_bytes_are_treated_as_nonzero() -> None:
         min_count=1,
     )
 
-    actual = nf.fixpix(values, mask, method="median")
+    actual = ndf.fixpix(values, mask, method="median")
 
     np.testing.assert_array_equal(actual, expected)
 
@@ -318,8 +318,8 @@ def test_copy_false_aliases_only_without_repairs(method: str) -> None:
     empty_mask = np.zeros(values.shape, dtype=bool)
     original = values.copy()
 
-    without_mask = nf.fixpix(values, method=method, copy=False)
-    with_empty_mask = nf.fixpix(values, empty_mask, method=method, copy=False)
+    without_mask = ndf.fixpix(values, method=method, copy=False)
+    with_empty_mask = ndf.fixpix(values, empty_mask, method=method, copy=False)
 
     assert without_mask is values
     assert with_empty_mask is values
@@ -328,7 +328,7 @@ def test_copy_false_aliases_only_without_repairs(method: str) -> None:
 
 def test_copy_true_returns_an_independent_noop_copy() -> None:
     values = np.asarray([1.0, 2.0, 3.0], dtype=np.float64)
-    actual = nf.fixpix(values, copy=True)
+    actual = ndf.fixpix(values, copy=True)
 
     np.testing.assert_array_equal(actual, values)
     assert actual is not values
@@ -342,7 +342,7 @@ def test_copy_false_repairs_allocate_without_mutating_input(method: str) -> None
     mask = np.array([False, True, False])
     original = values.copy()
 
-    actual = nf.fixpix(values, mask, method=method, copy=False)
+    actual = ndf.fixpix(values, mask, method=method, copy=False)
 
     assert actual is not values
     assert not np.shares_memory(actual, values)
@@ -383,14 +383,14 @@ def test_configuration_is_validated_before_empty_noop(
     empty_mask = np.empty(values.shape, dtype=bool)
     for mask in (None, empty_mask):
         with pytest.raises(error):
-            nf.fixpix(values, mask, **kwargs)
+            ndf.fixpix(values, mask, **kwargs)
 
 
 def test_none_sentinels_preserve_linear_and_median_defaults() -> None:
     values = np.asarray([1.0, 99.0, 3.0], dtype=np.float64)
     mask = np.array([False, True, False])
-    linear_default = nf.fixpix(values, mask)
-    linear_explicit_none = nf.fixpix(
+    linear_default = ndf.fixpix(values, mask)
+    linear_explicit_none = ndf.fixpix(
         values,
         mask,
         method="linear",
@@ -401,8 +401,8 @@ def test_none_sentinels_preserve_linear_and_median_defaults() -> None:
         ignore_inf=None,
         min_count=None,
     )
-    median_default = nf.fixpix(values, mask, method="median")
-    median_explicit_none = nf.fixpix(
+    median_default = ndf.fixpix(values, mask, method="median")
+    median_explicit_none = ndf.fixpix(
         values,
         mask,
         method="median",
@@ -422,9 +422,9 @@ def test_noop_alias_preserves_strides_and_readonly_state(method: str) -> None:
     values = np.arange(24.0).reshape(4, 6)[::-1, ::2]
     values.setflags(write=False)
     assert (
-        nf.fixpix(values, np.zeros(values.shape), method=method, copy=False) is values
+        ndf.fixpix(values, np.zeros(values.shape), method=method, copy=False) is values
     )
-    copied = nf.fixpix(values, np.zeros(values.shape), method=method)
+    copied = ndf.fixpix(values, np.zeros(values.shape), method=method)
     assert copied.flags.owndata and copied.flags.writeable and copied.flags.c_contiguous
     np.testing.assert_array_equal(copied, values)
 
@@ -432,7 +432,7 @@ def test_noop_alias_preserves_strides_and_readonly_state(method: str) -> None:
 @pytest.mark.parametrize("size", [1, 3, 5])
 def test_fully_masked_median_has_no_support_without_constant_samples(size: int) -> None:
     values = np.arange(6.0).reshape(2, 3)
-    actual = nf.fixpix(
+    actual = ndf.fixpix(
         values, np.ones(values.shape, dtype=bool), method="median", size=size
     )
     assert np.isnan(actual).all()
@@ -442,6 +442,6 @@ def test_fully_masked_median_has_no_support_without_constant_samples(size: int) 
 def test_median_rejects_priority_and_oversized_windows_even_without_mask() -> None:
     values = np.ones((2, 2))
     with pytest.raises(ValueError, match="priority"):
-        nf.fixpix(values, method="median", priority=(1, 0))
+        ndf.fixpix(values, method="median", priority=(1, 0))
     with pytest.raises(OverflowError, match="window volume"):
-        nf.fixpix(values, method="median", size=(2**63 + 1, 3), copy=False)
+        ndf.fixpix(values, method="median", size=(2**63 + 1, 3), copy=False)

@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 from tests.ndfilters._reference import (
     MODES,
@@ -41,9 +41,9 @@ def test_padding_transitions_with_changing_ranks_and_signed_zeros(
         min_count=1,
     )
     if ignore_inf is None:
-        actual = nf.median_filter(values, count, method="sortnet")
+        actual = ndf.median_filter(values, count, method="sortnet")
     else:
-        actual = nf.nanmedian_filter(
+        actual = ndf.nanmedian_filter(
             values, count, ignore_inf=ignore_inf, method="sortnet"
         )
     np.testing.assert_array_equal(actual.view(bits), expected.view(bits))
@@ -107,7 +107,7 @@ def test_network_matches_literal_sorted_footprints(
             if len(samples) < min_count or any(map(math.isnan, samples))
             else _median(samples)
         )
-    function = nf.nanmedian_filter if omit else nf.median_filter
+    function = ndf.nanmedian_filter if omit else ndf.median_filter
     options = {"ignore_inf": ignore_inf, "min_count": min_count} if omit else {}
     actual = function(
         values,
@@ -123,7 +123,7 @@ def test_network_matches_literal_sorted_footprints(
     np.testing.assert_array_equal(values.view(bits), original.view(bits))
 
 
-@pytest.mark.parametrize("function", [nf.median_filter, nf.nanmedian_filter])
+@pytest.mark.parametrize("function", [ndf.median_filter, ndf.nanmedian_filter])
 @pytest.mark.parametrize("shape", [(0, 3), (4, 3)])
 @pytest.mark.parametrize("method", [None, True, 0, [], "invalid", "boxcar"])
 def test_invalid_method_is_rejected_on_empty_and_nonempty_input(
@@ -133,7 +133,7 @@ def test_invalid_method_is_rejected_on_empty_and_nonempty_input(
         function(np.ones(shape), method=method)
 
 
-@pytest.mark.parametrize("function", [nf.median_filter, nf.nanmedian_filter])
+@pytest.mark.parametrize("function", [ndf.median_filter, ndf.nanmedian_filter])
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_sortnet_strided_inputs_preserve_source_and_direct_results(
     function: Callable, dtype: type[np.floating]
@@ -157,7 +157,7 @@ def test_sortnet_strided_inputs_preserve_source_and_direct_results(
         assert actual.flags.writeable and not np.shares_memory(actual, array)
 
 
-@pytest.mark.parametrize("function", [nf.median_filter, nf.nanmedian_filter])
+@pytest.mark.parametrize("function", [ndf.median_filter, ndf.nanmedian_filter])
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_sortnet_empty_axes(function: Callable, dtype: type[np.floating]) -> None:
     array = np.empty((2, 0, 3), dtype=dtype)

@@ -45,11 +45,6 @@ pub(crate) fn filter_nd_into<T: NetworkFloat>(
         })
 }
 
-#[cfg(feature = "python")]
-pub(crate) fn get_num_threads() -> usize {
-    rayon::current_num_threads()
-}
-
 #[cfg(test)]
 mod tests {
     use crate::ndfilters::boundary::BoundaryMode::{Mirror, Reflect};

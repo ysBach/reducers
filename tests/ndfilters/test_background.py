@@ -6,7 +6,7 @@ import warnings
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 from tests.ndfilters._background_reference import mesh_background as reference
 
@@ -48,7 +48,7 @@ def _image(shape: tuple[int, ...], seed: int) -> np.ndarray:
     return image
 
 
-def _assert_matches_reference(result: nf.MeshBackground, expected: dict) -> None:
+def _assert_matches_reference(result: ndf.MeshBackground, expected: dict) -> None:
     # Summation order (Neumaier vs NumPy pairwise) and the tridiagonal solver
     # differ, so float64 results agree to rounding: values near 100 within
     # 1e-11 absolute. Counts and validity are exact.
@@ -85,14 +85,14 @@ def test_matches_numpy_reference(shape, box, options) -> None:
     image = _image(shape, seed=len(shape) + sum(box))
     mask = np.zeros(shape, dtype=bool)
     mask[tuple(slice(0, n // 3) for n in shape)] = True
-    result = nf.mesh_background(image, box, mask=mask, **options)
+    result = ndf.mesh_background(image, box, mask=mask, **options)
     _assert_matches_reference(result, reference(image, box, mask=mask, **options))
 
 
 def test_float32_maps_are_cast_float64_maps() -> None:
     image = _image((64, 80), seed=3)
-    single = nf.mesh_background(image.astype(np.float32), 16)
-    double = nf.mesh_background(image.astype(np.float32).astype(np.float64), 16)
+    single = ndf.mesh_background(image.astype(np.float32), 16)
+    double = ndf.mesh_background(image.astype(np.float32).astype(np.float64), 16)
     assert single.background.dtype == np.float32
     assert single.mesh_background.dtype == np.float64
     np.testing.assert_array_equal(single.mesh_background, double.mesh_background)
@@ -106,7 +106,7 @@ def test_noncontiguous_input_and_numeric_mask() -> None:
     mask = np.zeros(image.shape, dtype=np.uint8)
     mask[10:30, 5:25] = 7
     view = np.asfortranarray(image)[::-1]
-    result = nf.mesh_background(view, 20, mask=mask[::-1])
+    result = ndf.mesh_background(view, 20, mask=mask[::-1])
     expected = reference(np.ascontiguousarray(view), 20, mask=mask[::-1] != 0)
     _assert_matches_reference(result, expected)
 
@@ -114,7 +114,7 @@ def test_noncontiguous_input_and_numeric_mask() -> None:
 @pytest.mark.parametrize("interpolation", ["spline", "sextractor"])
 @pytest.mark.parametrize("box_size", [4, 8])
 def test_all_invalid_gives_nan(interpolation, box_size) -> None:
-    result = nf.mesh_background(
+    result = ndf.mesh_background(
         np.full((8, 8), np.nan), box_size, interpolation=interpolation
     )
     assert np.isnan(result.background).all()
@@ -143,12 +143,12 @@ def test_all_invalid_gives_nan(interpolation, box_size) -> None:
 def test_invalid_arguments(kwargs, error) -> None:
     arguments = {"box_size": 4, **kwargs}
     with pytest.raises(error):
-        nf.mesh_background(np.ones((8, 8)), **arguments)
+        ndf.mesh_background(np.ones((8, 8)), **arguments)
 
 
 def test_sextractor_interpolation_needs_two_dimensions() -> None:
     with pytest.raises(ValueError, match="2-D"):
-        nf.mesh_background(np.ones((8, 8, 8)), 4, interpolation="sextractor")
+        ndf.mesh_background(np.ones((8, 8, 8)), 4, interpolation="sextractor")
 
 
 # --- sep parity -----------------------------------------------------------
@@ -169,7 +169,7 @@ def _mesh_constant(shape, box, seed, bad_fraction):
 @pytest.mark.parametrize("interpolation", ["spline", "sextractor"])
 def test_single_sample_mesh_preserves_level(interpolation) -> None:
     image = np.full((3, 8), 3, dtype=np.float32)
-    result = nf.mesh_background(image, 1, filter_size=1, interpolation=interpolation)
+    result = ndf.mesh_background(image, 1, filter_size=1, interpolation=interpolation)
     assert result.global_background == 3
     np.testing.assert_array_equal(result.background, image)
     np.testing.assert_array_equal(result.rms, 0)
@@ -178,7 +178,7 @@ def test_single_sample_mesh_preserves_level(interpolation) -> None:
 @pytest.mark.parametrize("interpolation", ["spline", "sextractor"])
 def test_large_finite_constant_background(interpolation) -> None:
     image = np.full((10, 15), np.finfo(np.float64).max)
-    result = nf.mesh_background(
+    result = ndf.mesh_background(
         image, (3, 4), filter_size=1, interpolation=interpolation
     )
     assert result.mesh_valid.all()
@@ -190,11 +190,11 @@ def test_one_pixel_box_width_uses_requested_interpolation() -> None:
     # One horizontal mesh row. Each mesh center is exactly on its pixel.
     levels = np.array([[0, 3, 1, 8, 4, 2]], dtype=np.float64)
     image = levels.repeat(8, axis=0)
-    natural = nf.mesh_background(image, (8, 1), filter_size=1)
+    natural = ndf.mesh_background(image, (8, 1), filter_size=1)
     np.testing.assert_allclose(natural.background, image, rtol=0, atol=1e-13)
 
     # sep.Background(image, bh=8, bw=1, fh=1, fw=1).back()[4]
-    legacy = nf.mesh_background(
+    legacy = ndf.mesh_background(
         image, (8, 1), filter_size=1, interpolation="sextractor"
     )
     np.testing.assert_allclose(legacy.background[4], [0, 3, 6, 9, 12, 15])
@@ -215,7 +215,7 @@ def test_sep_interpolation_on_partial_meshes() -> None:
         ],
         dtype=np.float32,
     )
-    result = nf.mesh_background(
+    result = ndf.mesh_background(
         image, (3, 4), filter_size=1, interpolation="sextractor"
     )
     np.testing.assert_allclose(
@@ -243,7 +243,7 @@ def test_sep_fill_filter_interpolation(shape, box, filter_size, bad) -> None:
     expected = sep.Background(
         image, mask=mask, bw=box[1], bh=box[0], fw=filter_size[1], fh=filter_size[0]
     )
-    result = nf.mesh_background(
+    result = ndf.mesh_background(
         image, box, mask=mask, filter_size=filter_size, interpolation="sextractor"
     )
     # sep evaluates everything in float32; 4 float32 ulps of the map scale.
@@ -261,7 +261,7 @@ def test_sep_noise_meshes() -> None:
     mask = ~np.isfinite(image)
     box = (32, 31)
     expected = sep.Background(image, mask=mask, bw=box[1], bh=box[0])
-    result = nf.mesh_background(image, box, mask=mask, interpolation="sextractor")
+    result = ndf.mesh_background(image, box, mask=mask, interpolation="sextractor")
     # With an even bh and odd bw, pixel (k*bh + bh/2, k*bw + bw//2) is a sep
     # spline node, where the map equals the (filtered) mesh value.
     rows = np.arange(result.mesh_background.shape[0] - 1) * box[0] + box[0] // 2
@@ -291,7 +291,7 @@ def test_photutils_meshes_without_fill() -> None:
     """Clipping, SExtractor mode, std, and the truncated median filter."""
     image = _image((256, 320), seed=5)
     expected = _photutils(image, (32, 32), filter_size=(3, 3))
-    result = nf.mesh_background(image, 32, **PHOTUTILS)
+    result = ndf.mesh_background(image, 32, **PHOTUTILS)
     assert result.mesh_valid.all()
     np.testing.assert_array_equal(result.mesh_retained_count, expected.n_pixels_mesh)
     # Both compute in float64 from the same survivors; only summation order
@@ -310,7 +310,7 @@ def test_photutils_fill_away_from_ties() -> None:
     mask = np.zeros(image.shape, dtype=bool)
     mask[60:150, 100:170] = True
     expected = _photutils(image, (32, 32), mask=mask, filter_size=1)
-    result = nf.mesh_background(image, 32, mask=mask, filter_size=1, **PHOTUTILS)
+    result = ndf.mesh_background(image, 32, mask=mask, filter_size=1, **PHOTUTILS)
     valid = result.mesh_valid
     # photutils' validity rule on its own survivor counts.
     np.testing.assert_array_equal(valid, expected.n_pixels_mesh >= 0.9 * 32 * 32)

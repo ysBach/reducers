@@ -10,7 +10,7 @@ from typing import cast
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 from tests.ndfilters._reference import MODES
 from tests.ndfilters._statistics_reference import (
@@ -32,7 +32,7 @@ GOLD = Path(__file__).parent / "data" / "gold_v1" / "scene.npz"
 @pytest.fixture(params=FUNCTIONS)
 def function(request: pytest.FixtureRequest) -> Callable[..., FloatArray]:
     """Resolve public functions at test execution, without skipping missing APIs."""
-    return getattr(nf, request.param)
+    return getattr(ndf, request.param)
 
 
 def _assert_statistics(
@@ -217,7 +217,7 @@ def test_extrema_signed_zero_ties_and_infinities(
     kind: Statistic,
 ) -> None:
     for prefix in ("", "nan"):
-        function = getattr(nf, f"{prefix}{kind}_filter")
+        function = getattr(ndf, f"{prefix}{kind}_filter")
         for values in (
             [-0.0, 0.0, -0.0],
             [0.0, -0.0, 0.0],
@@ -247,7 +247,7 @@ def test_nan_policies_counts_and_nonfinite_padding(
     name: str,
     ignore_inf: bool,
 ) -> None:
-    function = getattr(nf, name)
+    function = getattr(ndf, name)
     statistic = cast(Statistic, name.removeprefix("nan").removesuffix("_filter"))
     array = np.array([[np.nan, 1, np.inf], [-np.inf, 3, 7]], dtype=dtype)
     size, mode = (3, 5), ("constant", "mirror")
@@ -293,7 +293,7 @@ def test_empty_support_is_silent_and_boundary_repetitions_count(
     name: str,
     dtype: type[np.floating],
 ) -> None:
-    function = getattr(nf, name)
+    function = getattr(ndf, name)
     statistic = cast(Statistic, name.removeprefix("nan").removesuffix("_filter"))
     with warnings.catch_warnings(), np.errstate(all="raise"):
         warnings.simplefilter("error")
@@ -319,7 +319,7 @@ def test_ddof_uses_retained_count_and_is_independent_of_min_count(
     name: str,
     dtype: type[np.floating],
 ) -> None:
-    function = getattr(nf, name)
+    function = getattr(ndf, name)
     statistic = cast(Statistic, name.removeprefix("nan").removesuffix("_filter"))
     omit_nan = name.startswith("nan")
     array = np.array([1, 3, np.nan] if omit_nan else [1, 2, 3], dtype=dtype)
@@ -358,7 +358,7 @@ def test_invalid_ddof_rejected_even_on_empty_input(
 ) -> None:
     for array in (np.ones(3), np.empty(0)):
         with pytest.raises(error):
-            getattr(nf, name)(array, ddof=ddof)
+            getattr(ndf, name)(array, ddof=ddof)
 
 
 @pytest.mark.parametrize("name", MOMENTS)
@@ -367,7 +367,7 @@ def test_large_offset_small_scatter_and_constant_maximum(
     name: str,
     dtype: type[np.floating],
 ) -> None:
-    function = getattr(nf, name)
+    function = getattr(ndf, name)
     statistic = cast(Statistic, name.removeprefix("nan").removesuffix("_filter"))
     # Power-of-two offsets and ULP multiples retain the deviations in the
     # input dtype; rational centering cannot lose scatter to a large offset.
@@ -409,7 +409,7 @@ def test_std_survives_variance_overflow_and_underflow(
             )
             with warnings.catch_warnings(), np.errstate(all="raise"):
                 warnings.simplefilter("error")
-                actual = getattr(nf, f"{prefix}{statistic}_filter")(
+                actual = getattr(ndf, f"{prefix}{statistic}_filter")(
                     array, mode="wrap", ddof=ddof
                 )
             _assert_statistics(actual, expected, statistic, 3)
@@ -427,7 +427,7 @@ def test_extreme_scatter_after_omission_and_subnormal_standard_deviation(
     dtype: type[np.floating],
     kind: Statistic,
 ) -> None:
-    function = getattr(nf, f"nan{kind}_filter")
+    function = getattr(ndf, f"nan{kind}_filter")
     maximum = np.finfo(dtype).max
     for invalid in (np.nan, np.inf, -np.inf):
         array = np.array([-maximum, 0, maximum, invalid, invalid], dtype=dtype)
@@ -507,7 +507,7 @@ def test_nan_options_validate_on_empty_input(
     error: type[Exception],
 ) -> None:
     with pytest.raises(error):
-        getattr(nf, name)(np.empty(0), **kwargs)
+        getattr(ndf, name)(np.empty(0), **kwargs)
 
 
 @pytest.fixture(scope="module")

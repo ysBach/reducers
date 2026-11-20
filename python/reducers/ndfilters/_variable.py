@@ -151,9 +151,9 @@ def variable_mean_filter(
     Examples
     --------
     >>> import numpy as np
-    >>> import reducers.ndfilters as nf
+    >>> import reducers.ndfilters as ndf
     >>> row = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-    >>> nf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
+    >>> ndf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
     array([1. , 2. , 3. , 3.8, 5. ])
     """
     return _variable_mean(array, size, radius, mode, cval, ignore_inf=None, min_count=1)

@@ -5,7 +5,7 @@ import operator
 
 import numpy as np
 import pytest
-import reducers.ndfilters as nf
+import reducers.ndfilters as ndf
 
 
 class IndexValue:
@@ -19,8 +19,8 @@ class IndexValue:
 
 
 def test_public_signatures_are_explicit() -> None:
-    median = inspect.signature(nf.median_filter)
-    nanmedian = inspect.signature(nf.nanmedian_filter)
+    median = inspect.signature(ndf.median_filter)
+    nanmedian = inspect.signature(ndf.nanmedian_filter)
     assert list(median.parameters) == [
         "array",
         "size",
@@ -58,7 +58,7 @@ def test_public_signatures_are_explicit() -> None:
 @pytest.mark.parametrize("value", [np.array(1.0), 1.0])
 def test_rank_zero_is_rejected(value: object) -> None:
     with pytest.raises(ValueError, match="at least one dimension"):
-        nf.median_filter(value)
+        ndf.median_filter(value)
 
 
 @pytest.mark.parametrize(
@@ -67,39 +67,39 @@ def test_rank_zero_is_rejected(value: object) -> None:
 )
 def test_unsupported_dtypes_are_rejected(dtype: np.dtype) -> None:
     with pytest.raises(TypeError, match="float32 or float64"):
-        nf.median_filter(np.ones(3, dtype=dtype))
+        ndf.median_filter(np.ones(3, dtype=dtype))
 
 
 def test_non_native_byte_order_is_rejected() -> None:
     dtype = np.dtype(">f8" if np.little_endian else "<f8")
     with pytest.raises(TypeError, match="native-endian"):
-        nf.median_filter(np.ones(3, dtype=dtype))
+        ndf.median_filter(np.ones(3, dtype=dtype))
 
 
 @pytest.mark.parametrize("size", [True, 0, -3, 1.5, (3,), (3, 0)])
 def test_invalid_sizes_are_rejected(size: object) -> None:
     error = TypeError if size is True or isinstance(size, float) else ValueError
     with pytest.raises(error):
-        nf.median_filter(np.ones((3, 3), dtype=np.float64), size=size)
+        ndf.median_filter(np.ones((3, 3), dtype=np.float64), size=size)
 
 
 @pytest.mark.parametrize("mode", ["Reflect", "grid-wrap", 1, ("reflect",)])
 def test_invalid_modes_are_rejected(mode: object) -> None:
     error = TypeError if mode == 1 else ValueError
     with pytest.raises(error):
-        nf.median_filter(np.ones((3, 3), dtype=np.float64), mode=mode)
+        ndf.median_filter(np.ones((3, 3), dtype=np.float64), mode=mode)
 
 
 @pytest.mark.parametrize("cval", [True, 1 + 2j, "zero", [0.0]])
 def test_invalid_cval_is_rejected(cval: object) -> None:
     with pytest.raises(TypeError, match="real scalar"):
-        nf.median_filter(np.ones(3, dtype=np.float64), cval=cval)
+        ndf.median_filter(np.ones(3, dtype=np.float64), cval=cval)
 
 
 @pytest.mark.parametrize("ignore_inf", [0, 1, "yes", None])
 def test_ignore_inf_requires_a_boolean(ignore_inf: object) -> None:
     with pytest.raises(TypeError, match="boolean"):
-        nf.nanmedian_filter(np.ones(3, dtype=np.float64), ignore_inf=ignore_inf)
+        ndf.nanmedian_filter(np.ones(3, dtype=np.float64), ignore_inf=ignore_inf)
 
 
 @pytest.mark.parametrize("min_count", [True, 0, 4, 1.5])
@@ -108,14 +108,14 @@ def test_min_count_is_validated_against_window_volume(min_count: object) -> None
         TypeError if min_count is True or isinstance(min_count, float) else ValueError
     )
     with pytest.raises(error):
-        nf.nanmedian_filter(np.ones(3, dtype=np.float64), size=3, min_count=min_count)
+        ndf.nanmedian_filter(np.ones(3, dtype=np.float64), size=3, min_count=min_count)
 
 
 def test_size_and_min_count_accept_integer_index_values() -> None:
     size = IndexValue(3)
     min_count = IndexValue(2)
     assert operator.index(size) == 3
-    result = nf.nanmedian_filter(
+    result = ndf.nanmedian_filter(
         np.array([1.0, np.nan, 3.0]), size=size, min_count=min_count
     )
     np.testing.assert_array_equal(result, np.array([1.0, 2.0, 3.0]))
@@ -124,4 +124,4 @@ def test_size_and_min_count_accept_integer_index_values() -> None:
 def test_masked_arrays_are_rejected_without_discarding_the_mask() -> None:
     value = np.ma.array([1.0, 2.0], mask=[False, True])
     with pytest.raises(TypeError, match="masked arrays"):
-        nf.median_filter(value)
+        ndf.median_filter(value)

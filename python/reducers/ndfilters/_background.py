@@ -200,11 +200,11 @@ def mesh_background(
     Examples
     --------
     >>> import numpy as np
-    >>> import reducers.ndfilters as nf
+    >>> import reducers.ndfilters as ndf
     >>> rng = np.random.default_rng(0)
     >>> image = 100 + rng.normal(0, 5, (256, 256))
     >>> image[100:110, 100:110] += 1000
-    >>> result = nf.mesh_background(image, 64)
+    >>> result = ndf.mesh_background(image, 64)
     >>> result.mesh_background.shape
     (4, 4)
     >>> bool(abs(result.global_background - 100) < 1)

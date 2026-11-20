@@ -15,7 +15,6 @@ use pyo3::prelude::*;
 
 use crate::ndfilters::boundary::BoundaryMode;
 use crate::ndfilters::error::Error;
-use crate::ndfilters::parallel;
 use crate::ndfilters::plan::{FilterFloat, Neighborhood, WindowFilter};
 use crate::ndfilters::reduction::{InvalidPolicy, Reduction};
 use crate::ndfilters::window::Window;
@@ -372,9 +371,4 @@ pub(crate) fn test_median_filter_during_detach<'py>(
         },
     )
     .map(|value| value.into_any())
-}
-
-#[pyfunction]
-pub(crate) fn get_num_threads() -> usize {
-    parallel::get_num_threads()
 }
