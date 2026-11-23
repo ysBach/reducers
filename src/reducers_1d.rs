@@ -163,14 +163,14 @@ fn sum_count<T: Float>(values: &[T], policy: ScanPolicy) -> (f64, usize) {
     }
 }
 
-/// Rounded sum and exact rounding error of `a + b` (Knuth's two-sum). The
-/// error is exact for finite inputs whose sum does not overflow.
+/// Rounded sum and exact rounding error of `a + b`. Adding the smaller
+/// magnitude to the larger one makes the error exact in three operations
+/// (Dekker's fast two-sum) for finite inputs whose sum does not overflow.
 #[inline]
 fn two_sum(a: f64, b: f64) -> (f64, f64) {
-    let sum = a + b;
-    let b_part = sum - a;
-    let a_part = sum - b_part;
-    (sum, (a - a_part) + (b - b_part))
+    let (large, small) = if a.abs() < b.abs() { (b, a) } else { (a, b) };
+    let sum = large + small;
+    (sum, small - (sum - large))
 }
 
 // Recover an overflowing finite sum while retaining the ordinary scan for
