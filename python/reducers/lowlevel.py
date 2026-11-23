@@ -87,7 +87,7 @@ def _axis_percentile(
     arr = np.ascontiguousarray(a) if copy else a
     q_arr, scalar = prepare_q(q, percent=percent)
     flat = _core.percentile_axis(arr, q_arr, axis_last, policy)
-    outer = flat.size // q_arr.size
+    outer = arr.shape[0 if axis_last else 1]
     out = flat.reshape((q_arr.size, outer))
     return out[0] if scalar else out
 

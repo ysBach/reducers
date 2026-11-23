@@ -531,3 +531,16 @@ def test_integer_minmax_matches_numpy_endpoints():
     a = np.array([7, -3, 11, 0, -8, 5, 11, -2, 4], dtype=np.int64)
     assert rd.minmax(a) == (float(np.min(a)), float(np.max(a)))
     assert rd.nanminmax(a) == (float(np.min(a)), float(np.max(a)))
+
+
+@pytest.mark.parametrize("n", [2, 64])
+def test_batched_percentile_exact_ranks_match_scalar_bits(n):
+    # Two ranks trigger sorting for n=2 and partial selection for n=64.
+    a = np.linspace(0.0, 1.0, n)
+    a[0], a[-1] = -0.0, np.inf
+    expected = np.array([rd.percentile(a, 100), rd.percentile(a, 0)])
+    actual = rd.percentile(a, [100, 0])
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    np.testing.assert_array_equal(
+        expected.view(np.uint64), np.array([np.inf, -0.0]).view(np.uint64)
+    )

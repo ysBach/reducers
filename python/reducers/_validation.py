@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from math import prod
+
 import numpy as np
 
 _FLOAT_DTYPES = (np.float32, np.float64)
@@ -58,6 +60,10 @@ def prepare_axis(
         arr = _as_real_numeric(a) if preserve_dtype else _as_float(a)
     else:
         arr = np.asarray(a)
+    return _axis_view(arr, axis)
+
+
+def _axis_view(arr: np.ndarray, axis: int) -> tuple[np.ndarray, bool, tuple[int, ...]]:
     ndim = arr.ndim
     if ndim == 0:
         raise ValueError("axis reduction requires at least a 1-D array")
@@ -65,10 +71,12 @@ def prepare_axis(
     arr = np.ascontiguousarray(arr)
     if ax == ndim - 1:
         n = arr.shape[-1]
-        return arr.reshape(-1, n), True, arr.shape[:-1]
+        shape = arr.shape[:-1]
+        return arr.reshape(-1 if n else prod(shape), n), True, shape
     if ax == 0:
         n = arr.shape[0]
-        return arr.reshape(n, -1), False, arr.shape[1:]
+        shape = arr.shape[1:]
+        return arr.reshape(n, -1 if n else prod(shape)), False, shape
     raise NotImplementedError(
         "reducers supports axis in {None, 0, -1, ndim-1} only; "
         f"got axis={axis} for a {ndim}-D array. Move/copy the target axis "
@@ -106,33 +114,13 @@ def prepare_weighted_axis(
     """Normalize data and weights for supported weighted axis reductions."""
     arr = _as_float(a) if validate else np.asarray(a)
     w = _as_float(weights) if validate else np.asarray(weights)
-    ndim = arr.ndim
-    if ndim == 0:
-        raise ValueError("axis reduction requires at least a 1-D array")
-    ax = axis + ndim if axis < 0 else axis
-    if ax not in (0, ndim - 1):
-        raise NotImplementedError(
-            "reducers supports axis in {None, 0, -1, ndim-1} only; "
-            f"got axis={axis} for a {ndim}-D array. Move/copy the target axis "
-            "explicitly if you need another reduction axis."
-        )
-
+    arr2, axis_last, out_shape = _axis_view(arr, axis)
     if w.shape == arr.shape:
-        arr = np.ascontiguousarray(arr)
-        w = np.ascontiguousarray(w)
-        if ax == ndim - 1:
-            n = arr.shape[-1]
-            return arr.reshape(-1, n), w.reshape(-1), False, True, arr.shape[:-1]
-        n = arr.shape[0]
-        return arr.reshape(n, -1), w.reshape(-1), False, False, arr.shape[1:]
+        return arr2, np.ascontiguousarray(w).ravel(), False, axis_last, out_shape
 
-    n = arr.shape[ax]
+    n = arr2.shape[1 if axis_last else 0]
     if w.ndim == 1 and w.shape[0] == n:
-        arr = np.ascontiguousarray(arr)
-        w = np.ascontiguousarray(w)
-        if ax == ndim - 1:
-            return arr.reshape(-1, n), w, True, True, arr.shape[:-1]
-        return arr.reshape(n, -1), w, True, False, arr.shape[1:]
+        return arr2, np.ascontiguousarray(w), True, axis_last, out_shape
 
     raise ValueError(
         "weights must either match a.shape or be 1-D with length equal to "

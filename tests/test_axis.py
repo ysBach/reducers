@@ -692,3 +692,31 @@ def test_integer_axis_median_returns_float_without_value_drift(dtype, axis, vali
         got = rd_fn(a, axis=axis, validate=validate)
         assert got.dtype == np.float64
         np.testing.assert_allclose(got, expected, rtol=0.0, atol=0.0)
+
+
+@pytest.mark.parametrize("shape,axis", [((3, 0), -1), ((0, 2, 3), 0), ((0,), 0)])
+@pytest.mark.parametrize("dtype", [np.float64, np.int64])
+def test_empty_reducing_axis(shape, axis, dtype):
+    data = np.empty(shape, dtype=dtype)
+    expected = np.sum(data, axis=axis)
+    np.testing.assert_array_equal(rd.sum(data, axis=axis), expected)
+    np.testing.assert_array_equal(rd.count_finite(data, axis=axis), expected)
+    assert rd.median(data, axis=axis).shape == expected.shape
+    assert np.isnan(rd.median(data, axis=axis)).all()
+    for weights in (np.empty_like(data), np.empty(0)):
+        np.testing.assert_array_equal(
+            rd.sum(data, axis=axis, weights=weights), expected
+        )
+        assert np.isnan(rd.nanaverage(data, weights=weights, axis=axis)).all()
+
+
+def test_empty_axis0_output_with_nonempty_integer_reducing_axis():
+    data = np.empty((3, 0), dtype=np.int64)
+    for reducer in (rd.median, rd.lmedian, rd.var, rd.std):
+        assert reducer(data, axis=0, validate=False).shape == (0,)
+
+
+def test_lowlevel_empty_percentile_requests_preserve_outer_dimension():
+    data = np.ones((2, 3))
+    assert rd.lowlevel.percentile_axis0_valid(data, []).shape == (0, 3)
+    assert rd.lowlevel.percentile_axis_last_valid(data, []).shape == (0, 2)

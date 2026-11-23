@@ -1493,14 +1493,22 @@ pub fn percentiles_valid_in_place<T: Float>(buf: &mut [T], qs: &[f64], out: &mut
         for (dst, &(lower, upper, frac)) in out.iter_mut().zip(ranks.iter()) {
             let lo = selected[needed.binary_search(&lower).unwrap()];
             let hi = selected[needed.binary_search(&upper).unwrap()];
-            *dst = lo + (hi - lo) * frac;
+            *dst = if lower == upper {
+                lo
+            } else {
+                lo + (hi - lo) * frac
+            };
         }
     } else {
         buf.sort_unstable_by(cmp_float);
         for (dst, &(lower, upper, frac)) in out.iter_mut().zip(ranks.iter()) {
             let lo = buf[lower].to_f64();
             let hi = buf[upper].to_f64();
-            *dst = lo + (hi - lo) * frac;
+            *dst = if lower == upper {
+                lo
+            } else {
+                lo + (hi - lo) * frac
+            };
         }
     }
 }

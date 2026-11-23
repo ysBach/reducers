@@ -1155,6 +1155,9 @@ pub fn reduce_axis0_number<T: Number>(
     kind: Kind,
     ddof: usize,
 ) -> Vec<f64> {
+    if outer == 0 {
+        return Vec::new();
+    }
     if matches!(kind, Kind::Min | Kind::Max) {
         let mut out = vec![f64::NAN; outer];
         if n == 0 {
