@@ -118,14 +118,14 @@ def median_filter(
     mode : {'reflect', 'constant', 'nearest', 'mirror', 'wrap'} or tuple, optional
         Boundary mode per axis. It sets the padded samples beyond the array
         edges. A scalar broadcasts to every axis. Default is `'reflect'`. The
-        names and rules match ``scipy.ndimage``. For the input ``a b c d``, with
-        ``|`` at the array edges:
+        names and rules match ``scipy.ndimage``. For the array ``1 2 3``, the
+        two padded samples on each side are (``|`` marks the array edges):
 
-        - `'reflect'` mirrors about the edge: ``d c b a | a b c d | d c b a``.
-        - `'mirror'` mirrors about the edge sample: ``d c b | a b c d | c b a``.
-        - `'nearest'` repeats the edge sample: ``a a a | a b c d | d d d``.
-        - `'wrap'` repeats the array: ``a b c d | a b c d | a b c d``.
-        - `'constant'` uses ``k`` = `cval`: ``k k k | a b c d | k k k``.
+        - `'reflect'` mirrors about the edge: ``2 1 | 1 2 3 | 3 2``.
+        - `'mirror'` mirrors about the edge sample: ``3 2 | 1 2 3 | 2 1``.
+        - `'nearest'` repeats the edge sample: ``1 1 | 1 2 3 | 3 3``.
+        - `'wrap'` repeats the array: ``2 3 | 1 2 3 | 1 2``.
+        - `'constant'` uses ``k`` = `cval`: ``k k | 1 2 3 | k k``.
     cval : float, optional
         Value of the padded samples when ``mode='constant'``, cast to the input dtype.
         Default is `0.0`.

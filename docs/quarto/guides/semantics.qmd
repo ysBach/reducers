@@ -57,11 +57,12 @@ replacement:
 
 ## Boundary modes
 
-For input `a b c d`, the two symmetric extensions are:
+For the array `1 2 3`, the two symmetric extensions, with two padded samples
+on each side, are:
 
 ```text
-reflect: d c b a | a b c d | d c b a
-mirror:  d c b   | a b c d | c b a
+reflect: 2 1 | 1 2 3 | 3 2
+mirror:  3 2 | 1 2 3 | 2 1
 ```
 
 `reflect` repeats the edge sample. `mirror` does not. `nearest` repeats the

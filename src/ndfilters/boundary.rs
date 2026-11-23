@@ -2,13 +2,13 @@ use crate::ndfilters::error::Error;
 
 /// How a window reads positions outside the array.
 ///
-/// The names and behavior match `scipy.ndimage`. For input `a b c d`:
+/// The names and behavior match `scipy.ndimage`. For the array `1 2 3`:
 #[doc = "\n| Mode | Left extension | Right extension |\n| --- | --- | --- |"]
-#[doc = "| `Reflect` | `b a \\| a b c d` | `a b c d \\| d c` |"]
-#[doc = "| `Constant` | `k k \\| a b c d` | `a b c d \\| k k` |"]
-#[doc = "| `Nearest` | `a a \\| a b c d` | `a b c d \\| d d` |"]
-#[doc = "| `Mirror` | `c b \\| a b c d` | `a b c d \\| c b` |"]
-#[doc = "| `Wrap` | `c d \\| a b c d` | `a b c d \\| a b` |"]
+#[doc = "| `Reflect` | `2 1 \\| 1 2 3` | `1 2 3 \\| 3 2` |"]
+#[doc = "| `Constant` | `k k \\| 1 2 3` | `1 2 3 \\| k k` |"]
+#[doc = "| `Nearest` | `1 1 \\| 1 2 3` | `1 2 3 \\| 3 3` |"]
+#[doc = "| `Mirror` | `3 2 \\| 1 2 3` | `1 2 3 \\| 2 1` |"]
+#[doc = "| `Wrap` | `2 3 \\| 1 2 3` | `1 2 3 \\| 1 2` |"]
 ///
 /// `k` is the plan's constant value (`cval`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
