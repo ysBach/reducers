@@ -163,6 +163,16 @@ fn sum_count<T: Float>(values: &[T], policy: ScanPolicy) -> (f64, usize) {
     }
 }
 
+/// Rounded sum and exact rounding error of `a + b` (Knuth's two-sum). The
+/// error is exact for finite inputs whose sum does not overflow.
+#[inline]
+fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    let sum = a + b;
+    let b_part = sum - a;
+    let a_part = sum - b_part;
+    (sum, (a - a_part) + (b - b_part))
+}
+
 // Recover an overflowing finite sum while retaining the ordinary scan for
 // normal inputs. Power-of-two scaling is exact except for underflow. Terms
 // that would underflow are accumulated unscaled and reintroduced after the
@@ -178,7 +188,9 @@ pub(crate) fn scaled_mean<T: Float>(values: &[T], policy: ScanPolicy, count: usi
     // 2^ceil(log2(count)) bounds the absolute sum by the largest input.
     let exponent = usize::BITS - (count - 1).leading_zeros();
     let divisor = 2.0_f64.powi(exponent as i32);
-    let mut partials = Vec::<f64>::new();
+    // The scaled sum is held exactly as nonoverlapping terms in increasing
+    // magnitude.
+    let mut terms = Vec::<f64>::new();
     let mut tiny = 0.0;
     let mut nonfinite = 0.0;
     let mut bound = 0.0_f64;
@@ -192,33 +204,28 @@ pub(crate) fn scaled_mean<T: Float>(values: &[T], policy: ScanPolicy, count: usi
             continue;
         }
         bound = bound.max(value.abs());
-        let mut x = value / divisor;
+        let scaled = value / divisor;
         // Scaling back diagnoses lost low bits without a magnitude heuristic.
         // The lost part is subnormal, so its sum cannot overflow.
-        tiny += value - x * divisor;
-        // Error-free two-sum expansion, from small partials to large ones.
-        let mut retained = 0;
-        for i in 0..partials.len() {
-            let mut y = partials[i];
-            if x.abs() < y.abs() {
-                std::mem::swap(&mut x, &mut y);
-            }
-            let hi = x + y;
-            let lo = y - (hi - x);
-            if lo != 0.0 {
-                partials[retained] = lo;
-                retained += 1;
-            }
-            x = hi;
-        }
-        partials.truncate(retained);
-        partials.push(x);
+        tiny += value - scaled * divisor;
+        // The new value passes through the terms from smallest to largest.
+        // Each term is replaced by its rounding error with the running value,
+        // zero errors are dropped, and the final running value is the new
+        // largest term.
+        let mut running = scaled;
+        terms.retain_mut(|term| {
+            let (sum, error) = two_sum(running, *term);
+            running = sum;
+            *term = error;
+            error != 0.0
+        });
+        terms.push(running);
     }
     if !nonfinite.is_finite() {
         return nonfinite;
     }
-    let high = partials.pop().unwrap_or(0.0);
-    let low: f64 = partials.into_iter().rev().sum();
+    let high = terms.pop().unwrap_or(0.0);
+    let low: f64 = terms.into_iter().rev().sum();
     let scaled_sum = high + low;
     // Recover tiny residuals before division whenever the unscaled sum fits.
     let sum = scaled_sum * divisor;
