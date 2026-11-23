@@ -318,10 +318,10 @@ def matched_filter(
     - `snr` is ``N / sqrt(Var(N))``.
 
     If the data equal ``A * template`` plus independent zero-mean noise,
-    `amplitude` is an unbiased estimate of ``A``. With inverse-variance
-    weighting, it is the minimum-variance linear unbiased estimate, and
-    `variance` equals ``1 / S`` where no pixel is read through more than one
-    window element. With uniform variance, both weightings give the same
+    `amplitude` is an unbiased estimate of ``A``. When each retained template
+    entry uses a distinct source pixel, inverse-variance weighting gives the
+    minimum-variance linear unbiased estimate with variance ``1 / S``.
+    With uniform variance, both weightings give the same
     `snr`, except with ``mode="constant"`` and a finite `cval`: kernel
     weighting keeps the padded samples, which have zero variance, and
     inverse-variance weighting omits them.

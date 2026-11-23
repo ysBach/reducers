@@ -233,7 +233,16 @@ fn merged_noise(taps: &mut [Tap]) -> Scaled {
     let mut sum = Sum::default();
     let mut exact = true;
     for group in groups() {
-        let coefficient: f64 = group.iter().map(|tap| tap.weight).sum();
+        let coefficient = if let [tap] = group {
+            tap.weight
+        } else {
+            // Signed taps can nearly cancel when the boundary repeats a pixel.
+            let mut weights = Sum::default();
+            for tap in group {
+                weights.add(tap.weight);
+            }
+            weights.total()
+        };
         let noise = group[0].noise;
         let term = coefficient * coefficient * noise;
         if !term.is_finite() || (term < f64::MIN_POSITIVE && coefficient != 0.0 && noise != 0.0) {

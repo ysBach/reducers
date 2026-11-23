@@ -225,12 +225,11 @@ def _sample(
                 values = np.exp(-0.5 * distance2)
         elif profile == "moffat":
             with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-                values = np.power(1.0 + distance2, -parameter)
+                values = np.exp(-parameter * np.log1p(distance2))
         else:
             with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-                values = np.power(
-                    1.0 + distance2 / parameter,
-                    -(parameter + dimension) / 2.0,
+                values = np.exp(
+                    -((parameter + dimension) / 2) * np.log1p(distance2 / parameter)
                 )
         accumulated += values
     accumulated /= oversample**dimension

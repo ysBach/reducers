@@ -140,6 +140,15 @@ def test_student_t_matches_multivariate_t_shape() -> None:
     np.testing.assert_allclose(result, expected, rtol=2e-14, atol=1e-16)
 
 
+def test_large_shape_parameters_preserve_gaussian_limits() -> None:
+    offsets = np.arange(-2, 3, dtype=float)
+    student = kernels.student_t(1.0, 1e20, ndim=1, radius=2, normalize=False)
+    moffat = kernels.moffat(1e10, 1e20, ndim=1, radius=2, normalize=False)
+    # At these parameters the first omitted log-profile terms are below one ulp.
+    np.testing.assert_allclose(student, np.exp(-0.5 * offsets**2), rtol=2e-15)
+    np.testing.assert_allclose(moffat, np.exp(-(offsets**2)), rtol=2e-15)
+
+
 def test_moffat_student_t_relation() -> None:
     dimension = 3
     degrees = 2.5

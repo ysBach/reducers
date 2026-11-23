@@ -197,10 +197,9 @@ $\operatorname{Var}(N) = \sum_p \bigl(\sum_{j: p(j)=p} a_j\bigr)^2 v_p$ uses
 the same grouping as above. $E[N] = A S$, so $\hat A$ is unbiased.
 
 - `weighting="inverse_variance"` (default): $a_j = w_j / v_j$. This
-  minimizes $\chi^2=\sum_j (x_j - A w_j)^2 / v_j$. $\hat A$ is then the
-  minimum-variance linear unbiased estimate, with
-  $\operatorname{Var}(\hat A) = 1/S = 1/\sum_j (w_j^2/v_j)$ away from repeated
-  boundary pixels.
+  minimizes $\chi^2=\sum_j (x_j - A w_j)^2 / v_j$. When each retained template entry reads a distinct
+  source pixel, $\hat A$ is the minimum-variance linear unbiased estimate and
+  $\operatorname{Var}(\hat A) = 1/S = 1/\sum_j (w_j^2/v_j)$.
 - `weighting="kernel"`: $a_j = w_j$, so $\hat A = \sum_j w_j x_j / \sum_j w_j^2$.
   Its `snr` equals $y/\sqrt{\operatorname{Var}(y)}$ for either function above:
   the normalization cancels.

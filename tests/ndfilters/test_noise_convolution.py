@@ -14,6 +14,13 @@ DTYPES = (np.float32, np.float64)
 SHAPES = ((7,), (4, 5), (3, 2, 4))
 
 
+def test_repeated_pixel_with_nearly_canceling_weights() -> None:
+    # Every tap reads the same pixel. Its net coefficient is exactly one.
+    value, variance = ndf.convolve_variance([2.0], [3.0], [1e16, 1.0, -1e16])
+    np.testing.assert_array_equal(value, [2.0])
+    np.testing.assert_array_equal(variance, [3.0])
+
+
 def _inputs(shape: tuple[int, ...], dtype: type[np.floating]) -> tuple:
     """Signed data with NaN and infinity, and noise with every special class."""
     count = int(np.prod(shape))
