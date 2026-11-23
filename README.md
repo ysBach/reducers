@@ -72,7 +72,7 @@ rd.nanmean(rows, axis=-1)        # contiguous trailing-axis reduction
 std, mean = rd.nanstd(a, ddof=1, return_mean=True)
 weighted_sum, sum_of_weights = rd.nansum(a, weights=w, return_sum_weights=True)
 weighted_sum, unweighted_sum = rd.nansum(a, weights=w, return_unweighted_sum=True)
-weighted_sum, unweighted_sum, sum_of_weights = rd.nansum(
+weighted_sum, sum_of_weights, unweighted_sum = rd.nansum(
     a, weights=w, return_unweighted_sum=True, return_sum_weights=True
 )
 ```

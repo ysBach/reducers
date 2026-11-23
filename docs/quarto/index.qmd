@@ -133,7 +133,7 @@ weighted_sum, sum_of_weights = rd.nansum(
 weighted_sum, unweighted_sum = rd.nansum(
     a, weights=w, return_unweighted_sum=True
 )
-weighted_sum, unweighted_sum, sum_of_weights = rd.nansum(
+weighted_sum, sum_of_weights, unweighted_sum = rd.nansum(
     a, weights=w, return_unweighted_sum=True, return_sum_weights=True
 )
 ```

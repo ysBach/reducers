@@ -94,9 +94,7 @@ _INT_COUNT_RETURNS = """out : int or ndarray of int
     reductions return an integer array with the reduced axis removed."""
 
 _MINMAX_RETURNS = """minimum, maximum : scalar or ndarray
-    Pair of reduction results. ``axis=None`` uses a fused one-pass Rust kernel.
-    Axis reductions currently compute the minimum and maximum as separate
-    reductions."""
+    Minimum and maximum of each slice, computed together in one pass."""
 
 _PERCENTILE_RETURNS = """out : float or ndarray
     Interpolated percentile result. Multiple `q` values are returned on a
