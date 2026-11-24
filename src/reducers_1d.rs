@@ -1388,16 +1388,76 @@ pub fn lmedian<T: Float>(values: &[T], policy: ScanPolicy) -> f64 {
     lmedian_in_place(&mut buf, policy)
 }
 
+/// Position of percentile `q` among `count` sorted values.
+///
+/// The rank `q (count - 1) / 100` lies between the order statistics `lower`
+/// and `upper`. `below` and `above` are its distances from them, in units of
+/// 1/100 rank. `lower == upper` exactly when the rank is a whole number.
+#[derive(Clone, Copy, Debug)]
+struct Rank {
+    lower: usize,
+    upper: usize,
+    below: f64,
+    above: f64,
+}
+
 #[inline]
-fn percentile_rank(count: usize, q: f64) -> (usize, usize, f64) {
+fn percentile_rank(count: usize, q: f64) -> Rank {
     debug_assert!(
         (0.0..=100.0).contains(&q),
         "percentile q must be in [0, 100]"
     );
-    let rank = (q / 100.0) * (count - 1) as f64;
-    let lower = rank.floor() as usize;
-    let upper = rank.ceil() as usize;
-    (lower, upper, rank - lower as f64)
+    let m = (count - 1) as f64;
+    let h = q * m;
+    let e = q.mul_add(m, -h);
+    // `q m = h + e` exactly, and `h - 100 j` is exact, so each remainder has
+    // the sign of `q m - 100 j` and is zero only at a whole rank.
+    let remainder = |j: f64| (-100.0_f64).mul_add(j, h) + e;
+    let mut j = (h / 100.0).floor();
+    if remainder(j) < 0.0 {
+        j -= 1.0;
+    } else if remainder(j + 1.0) >= 0.0 {
+        j += 1.0;
+    }
+    let lower = j as usize;
+    let below = remainder(j);
+    if below == 0.0 {
+        return Rank {
+            lower,
+            upper: lower,
+            below,
+            above: 0.0,
+        };
+    }
+    Rank {
+        lower,
+        upper: lower + 1,
+        below,
+        above: -remainder(j + 1.0),
+    }
+}
+
+/// Linear (type 7) interpolation between the order statistics `lo <= hi`.
+#[inline]
+fn interpolate(lo: f64, hi: f64, rank: Rank) -> f64 {
+    if rank.lower == rank.upper {
+        return lo;
+    }
+    let gap = hi - lo;
+    let value = if gap.is_finite() {
+        lo + gap * (rank.below / 100.0)
+    } else {
+        // A weighted mean with positive weights cannot overflow. It gives the
+        // infinity of an infinite neighbour, and NaN only for -inf with +inf.
+        rank.above * (lo / 100.0) + rank.below * (hi / 100.0)
+    };
+    if value < lo {
+        lo
+    } else if value > hi {
+        hi
+    } else {
+        value
+    }
 }
 
 #[inline]
@@ -1416,15 +1476,15 @@ pub fn percentile_valid_in_place<T: Float>(buf: &mut [T], q: f64) -> f64 {
     if buf.is_empty() {
         return f64::NAN;
     }
-    let (lower, upper, frac) = percentile_rank(buf.len(), q);
-    let (_, lo_value, _) = buf.select_nth_unstable_by(lower, cmp_float);
+    let rank = percentile_rank(buf.len(), q);
+    let (_, lo_value, _) = buf.select_nth_unstable_by(rank.lower, cmp_float);
     let lo = lo_value.to_f64();
-    if lower == upper {
+    if rank.lower == rank.upper {
         return lo;
     }
-    let (_, hi_value, _) = buf[lower + 1..].select_nth_unstable_by(upper - lower - 1, cmp_float);
-    let hi = hi_value.to_f64();
-    lo + (hi - lo) * frac
+    let (_, hi_value, _) =
+        buf[rank.lower + 1..].select_nth_unstable_by(rank.upper - rank.lower - 1, cmp_float);
+    interpolate(lo, hi_value.to_f64(), rank)
 }
 
 /// numpy-`linear` interpolation quantile operating in place on an already
@@ -1476,9 +1536,8 @@ pub fn percentiles_valid_in_place<T: Float>(buf: &mut [T], qs: &[f64], out: &mut
         out[0] = percentile_valid_in_place(buf, qs[0]);
         return;
     }
-    let ranks: Vec<(usize, usize, f64)> =
-        qs.iter().map(|&q| percentile_rank(buf.len(), q)).collect();
-    let mut needed: Vec<usize> = ranks.iter().flat_map(|&(l, u, _)| [l, u]).collect();
+    let ranks: Vec<Rank> = qs.iter().map(|&q| percentile_rank(buf.len(), q)).collect();
+    let mut needed: Vec<usize> = ranks.iter().flat_map(|r| [r.lower, r.upper]).collect();
     needed.sort_unstable();
     needed.dedup();
 
@@ -1490,25 +1549,15 @@ pub fn percentiles_valid_in_place<T: Float>(buf: &mut [T], qs: &[f64], out: &mut
             selected.push(value.to_f64());
             start = idx + 1;
         }
-        for (dst, &(lower, upper, frac)) in out.iter_mut().zip(ranks.iter()) {
-            let lo = selected[needed.binary_search(&lower).unwrap()];
-            let hi = selected[needed.binary_search(&upper).unwrap()];
-            *dst = if lower == upper {
-                lo
-            } else {
-                lo + (hi - lo) * frac
-            };
+        for (dst, &rank) in out.iter_mut().zip(ranks.iter()) {
+            let lo = selected[needed.binary_search(&rank.lower).unwrap()];
+            let hi = selected[needed.binary_search(&rank.upper).unwrap()];
+            *dst = interpolate(lo, hi, rank);
         }
     } else {
         buf.sort_unstable_by(cmp_float);
-        for (dst, &(lower, upper, frac)) in out.iter_mut().zip(ranks.iter()) {
-            let lo = buf[lower].to_f64();
-            let hi = buf[upper].to_f64();
-            *dst = if lower == upper {
-                lo
-            } else {
-                lo + (hi - lo) * frac
-            };
+        for (dst, &rank) in out.iter_mut().zip(ranks.iter()) {
+            *dst = interpolate(buf[rank.lower].to_f64(), buf[rank.upper].to_f64(), rank);
         }
     }
 }
@@ -1925,15 +1974,14 @@ pub fn number_percentile_valid_in_place<T: Number>(buf: &mut [T], q: f64) -> f64
     if buf.is_empty() {
         return f64::NAN;
     }
-    let (lower, upper, frac) = percentile_rank(buf.len(), q);
-    let (_, lo_value, _) = buf.select_nth_unstable(lower);
+    let rank = percentile_rank(buf.len(), q);
+    let (_, lo_value, _) = buf.select_nth_unstable(rank.lower);
     let lo = lo_value.to_f64();
-    if lower == upper {
+    if rank.lower == rank.upper {
         return lo;
     }
-    let (_, hi_value, _) = buf[lower + 1..].select_nth_unstable(upper - lower - 1);
-    let hi = hi_value.to_f64();
-    lo + (hi - lo) * frac
+    let (_, hi_value, _) = buf[rank.lower + 1..].select_nth_unstable(rank.upper - rank.lower - 1);
+    interpolate(lo, hi_value.to_f64(), rank)
 }
 
 /// numpy-`linear` interpolation quantile operating in place on an already valid
@@ -1964,9 +2012,8 @@ pub fn number_percentiles_valid_in_place<T: Number>(buf: &mut [T], qs: &[f64], o
         out[0] = number_percentile_valid_in_place(buf, qs[0]);
         return;
     }
-    let ranks: Vec<(usize, usize, f64)> =
-        qs.iter().map(|&q| percentile_rank(buf.len(), q)).collect();
-    let mut needed: Vec<usize> = ranks.iter().flat_map(|&(l, u, _)| [l, u]).collect();
+    let ranks: Vec<Rank> = qs.iter().map(|&q| percentile_rank(buf.len(), q)).collect();
+    let mut needed: Vec<usize> = ranks.iter().flat_map(|r| [r.lower, r.upper]).collect();
     needed.sort_unstable();
     needed.dedup();
 
@@ -1978,17 +2025,15 @@ pub fn number_percentiles_valid_in_place<T: Number>(buf: &mut [T], qs: &[f64], o
             selected.push(value.to_f64());
             start = idx + 1;
         }
-        for (dst, &(lower, upper, frac)) in out.iter_mut().zip(ranks.iter()) {
-            let lo = selected[needed.binary_search(&lower).unwrap()];
-            let hi = selected[needed.binary_search(&upper).unwrap()];
-            *dst = lo + (hi - lo) * frac;
+        for (dst, &rank) in out.iter_mut().zip(ranks.iter()) {
+            let lo = selected[needed.binary_search(&rank.lower).unwrap()];
+            let hi = selected[needed.binary_search(&rank.upper).unwrap()];
+            *dst = interpolate(lo, hi, rank);
         }
     } else {
         buf.sort_unstable();
-        for (dst, &(lower, upper, frac)) in out.iter_mut().zip(ranks.iter()) {
-            let lo = buf[lower].to_f64();
-            let hi = buf[upper].to_f64();
-            *dst = lo + (hi - lo) * frac;
+        for (dst, &rank) in out.iter_mut().zip(ranks.iter()) {
+            *dst = interpolate(buf[rank.lower].to_f64(), buf[rank.upper].to_f64(), rank);
         }
     }
 }
@@ -2425,11 +2470,41 @@ mod tests {
         assert_eq!(out, vec![0.0, 2.5, 5.0, 10.0]);
     }
 
+    #[test]
+    fn percentile_rank_detects_every_whole_rank() {
+        for count in 2..=2001_usize {
+            for q in 0..=100_usize {
+                let rank = percentile_rank(count, q as f64);
+                let exact = q * (count - 1);
+                assert_eq!(rank.lower, exact / 100, "count={count} q={q}");
+                assert_eq!(
+                    rank.lower == rank.upper,
+                    exact % 100 == 0,
+                    "count={count} q={q}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn percentile_infinite_and_overflowing_neighbours() {
+        let inf = f64::INFINITY;
+        assert_eq!(percentiles(&[-inf, 1.0, 2.0], &[25.0], AllValues), [-inf]);
+        assert_eq!(percentiles(&[1.0, inf, inf], &[75.0], AllValues), [inf]);
+        assert!(percentiles(&[-inf, inf], &[50.0], AllValues)[0].is_nan());
+        let finite = percentiles(&[-1e308, 1e308], &[25.0], AllValues)[0];
+        assert!((finite + 5e307).abs() <= 2.0 * 5e307 * f64::EPSILON);
+    }
+
     #[cfg(debug_assertions)]
     #[test]
     fn percentile_rank_rejects_invalid_q_in_debug_builds() {
-        assert_eq!(percentile_rank(5, 0.0), (0, 0, 0.0));
-        assert_eq!(percentile_rank(5, 100.0), (4, 4, 0.0));
+        let first = percentile_rank(5, 0.0);
+        let last = percentile_rank(5, 100.0);
+        assert_eq!(
+            (first.lower, first.upper, last.lower, last.upper),
+            (0, 0, 4, 4)
+        );
 
         for q in [-0.1, 100.1, f64::NAN] {
             assert!(std::panic::catch_unwind(|| percentile_rank(5, q)).is_err());

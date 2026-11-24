@@ -15,6 +15,11 @@
   NaN, the old code could keep the lowest sample although it met the
   rejection rule. The new code rejects it.
 - Ship `py.typed`.
+- Percentiles detect a whole rank exactly, and an infinite neighbour gives
+  that infinity instead of NaN: `percentile([-inf, 1, 2], 25)` is `-inf`
+  and `percentile([1, inf, inf], 75)` is `inf`. A gap that overflows, as in
+  `percentile([-1e308, 1e308], 25)`, gives `-5e307`. Results on finite data
+  can change in the last bits.
 - Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
   the Rust benchmark.
 

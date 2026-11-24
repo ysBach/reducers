@@ -544,3 +544,40 @@ def test_batched_percentile_exact_ranks_match_scalar_bits(n):
     np.testing.assert_array_equal(
         expected.view(np.uint64), np.array([np.inf, -0.0]).view(np.uint64)
     )
+
+
+_TYPE7_EDGE_CASES = [
+    # (sample, q, expected): linear-interpolation (type 7) values.
+    ([-np.inf, 1.0, 2.0], 25.0, -np.inf),
+    ([-np.inf, *range(1, 65)], 1.0, -np.inf),
+    ([1.0, np.inf, np.inf], 75.0, np.inf),
+    ([*range(63), np.inf, np.inf], 99.0, np.inf),
+    ([-np.inf, np.inf], 50.0, np.nan),
+    # 28 * 25 / 100 is the whole rank 7, which (28 / 100) * 25 misses.
+    ([*range(8), *[np.inf] * 18], 28.0, 7.0),
+    ([-1e308, 1e308], 25.0, -5e307),
+]
+
+
+@pytest.mark.parametrize(("sample", "q", "expected"), _TYPE7_EDGE_CASES)
+@pytest.mark.parametrize("dtype", [np.float64, np.float32])
+def test_percentile_infinite_and_overflowing_neighbours(sample, q, expected, dtype):
+    if dtype is np.float32 and np.isfinite(sample).all():
+        pytest.skip("the float32 cast changes this sample")
+    a = np.asarray(sample, dtype=dtype)
+    stack = np.stack([a, a])
+    results = [
+        rd.percentile(a, q),
+        rd.percentile(a, [q, q])[0],
+        rd.nanpercentile(a, q),
+        rd.percentile(stack, [q, q], axis=-1)[0, 0],
+        rd.percentile(stack.T, [q, q], axis=0)[0, 0],
+    ]
+    np.testing.assert_allclose(results, expected, rtol=4e-16, atol=0)
+
+
+def test_integer_percentile_returns_sample_at_whole_rank():
+    # 26 samples: x[7] = 1 and x[8] = 10**18. The rank of q = 28 is exactly 7.
+    a = np.array([0] * 7 + [1] + [10**18] * 18, dtype=np.int64)
+    assert rd.percentile(a, 28.0) == 1.0
+    assert rd.percentile(a, [28.0, 28.0]).tolist() == [1.0, 1.0]
