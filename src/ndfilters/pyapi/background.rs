@@ -199,7 +199,7 @@ fn run<T: FilterFloat + Element>(
         py.detach(|| {
             let grid = plan.estimate(&input, flags.as_deref())?;
             plan.interpolate_into(grid.background(), background_out)?;
-            plan.interpolate_into(grid.rms(), rms_out)?;
+            plan.interpolate_rms_into(grid.rms(), rms_out)?;
             Ok(grid)
         })
         .map_err(python_error)?

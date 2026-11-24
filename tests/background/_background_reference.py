@@ -193,6 +193,22 @@ def interpolate(grid, shape, box_size):
     return result
 
 
+def interpolate_rms(grid, shape, box_size):
+    """Interpolate the variance linearly between mesh centers, then take the root.
+
+    Outside the first and last centers, each axis uses the nearest center.
+    """
+    result = np.asarray(grid, dtype=np.float64) ** 2
+    for axis, (length, box) in enumerate(zip(shape, box_size, strict=True)):
+        centers = (np.arange(result.shape[axis]) + 0.5) * box - 0.5
+        moved = np.moveaxis(result, axis, -1)
+        out = np.empty((*moved.shape[:-1], length))
+        for index in np.ndindex(moved.shape[:-1]):
+            out[index] = np.interp(np.arange(length), centers, moved[index])
+        result = np.moveaxis(out, -1, axis)
+    return np.sqrt(result)
+
+
 def mesh_background(data, box_size, **overrides) -> dict[str, Any]:
     """Run every stage and return full maps plus mesh-level grids."""
     options = {**DEFAULTS, **overrides}
@@ -231,7 +247,7 @@ def mesh_background(data, box_size, **overrides) -> dict[str, Any]:
         raise ValueError("The NumPy reference supports the default spline only.")
     return {
         "background": interpolate(final_back, data.shape, box),
-        "rms": interpolate(final_rms, data.shape, box),
+        "rms": interpolate_rms(final_rms, data.shape, box),
         "mesh_background": final_back,
         "mesh_rms": final_rms,
         "mesh_valid": valid,

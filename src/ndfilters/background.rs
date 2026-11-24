@@ -127,7 +127,8 @@ pub enum MeshThreshold {
     Above(f64),
 }
 
-/// Map from the mesh grid to full resolution.
+/// Map from the mesh grid to full resolution. The RMS map does not use it:
+/// see [`MeshBackground::interpolate_rms_into`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MeshInterpolation {
@@ -390,6 +391,38 @@ impl Tap {
     }
 }
 
+/// Linear weights of one output index along one axis:
+/// `value = y[seg]` when `t == 0`, else `(1 - t) y[seg] + t y[seg + 1]`.
+#[derive(Clone, Copy, Debug)]
+struct LinearTap {
+    seg: usize,
+    t: f64,
+}
+
+impl LinearTap {
+    /// Node coordinate `u`, moved to the nearest node outside the nodes.
+    fn new(u: f64, nodes: usize) -> Self {
+        let u = u.clamp(0.0, (nodes - 1) as f64);
+        let seg = u.floor() as usize;
+        Self {
+            seg,
+            t: u - seg as f64,
+        }
+    }
+
+    fn eval(&self, low: f64, high: f64) -> f64 {
+        if self.t == 0.0 {
+            return low;
+        }
+        let gap = high - low;
+        if gap.is_finite() {
+            low + self.t * gap
+        } else {
+            (1.0 - self.t) * low + self.t * high
+        }
+    }
+}
+
 /// A validated mesh background estimator for one array shape.
 ///
 /// Mesh `k` along an axis covers indices `k * box .. min((k + 1) * box,
@@ -430,6 +463,8 @@ pub struct MeshBackground {
     taps: Vec<Vec<Tap>>,
     /// Per axis: reciprocal pivots of the natural-spline tridiagonal solve.
     pivots: Vec<Vec<f64>>,
+    /// Per axis: one linear tap per output index, for the RMS map.
+    rms_taps: Vec<Vec<LinearTap>>,
 }
 
 impl MeshBackground {
@@ -481,6 +516,14 @@ impl MeshBackground {
         let box_volume = checked_product(box_size)?;
         let mut taps = Vec::with_capacity(ndim);
         let mut pivots = Vec::with_capacity(ndim);
+        let mut rms_taps = Vec::with_capacity(ndim);
+        for axis in 0..ndim {
+            let (n, b, m) = (shape[axis], box_size[axis] as f64, mesh_shape[axis]);
+            let mut axis_taps = Vec::new();
+            axis_taps.try_reserve_exact(n).map_err(|_| Error::Memory)?;
+            axis_taps.extend((0..n).map(|p| LinearTap::new((p as f64 + 0.5) / b - 0.5, m)));
+            rms_taps.push(axis_taps);
+        }
         if config.interpolation == MeshInterpolation::Spline {
             for axis in 0..ndim {
                 let (n, b, m) = (shape[axis], box_size[axis] as f64, mesh_shape[axis]);
@@ -505,6 +548,7 @@ impl MeshBackground {
             box_volume,
             taps,
             pivots,
+            rms_taps,
         })
     }
 
@@ -572,8 +616,10 @@ impl MeshBackground {
         })
     }
 
-    /// Interpolate a mesh-shaped `f64` grid (for example
-    /// [`MeshGrid::background`] or [`MeshGrid::rms`]) to full resolution.
+    /// Interpolate a signed mesh-shaped `f64` grid (for example
+    /// [`MeshGrid::background`]) to full resolution with the configured
+    /// [`MeshInterpolation`]. For [`MeshGrid::rms`], use
+    /// [`MeshBackground::interpolate_rms_into`].
     ///
     /// # Errors
     ///
@@ -610,6 +656,89 @@ impl MeshBackground {
                 Ok(())
             }
         }
+    }
+
+    /// Interpolate a nonnegative RMS grid (for example [`MeshGrid::rms`]) to
+    /// full resolution in both [`MeshInterpolation`] modes.
+    ///
+    /// The variance (RMS squared) is interpolated linearly between mesh
+    /// centers `(k + 0.5) * box - 0.5`, one axis at a time. Outside the first
+    /// and last centers, each axis uses the nearest center. The output is the
+    /// square root. All weights are nonnegative, so the map is never negative
+    /// and stays inside the range of the nodes up to rounding. A zero node
+    /// stays zero, and a constant grid stays constant.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::LengthMismatch`] when `mesh` or `output` has the
+    /// wrong length and [`Error::Memory`] when a workspace allocation fails.
+    pub fn interpolate_rms_into<T: FilterFloat>(
+        &self,
+        mesh: &[f64],
+        output: &mut [T],
+    ) -> Result<(), Error> {
+        if mesh.len() != self.mesh_len || output.len() != self.len {
+            return Err(Error::LengthMismatch);
+        }
+        if self.len == 0 {
+            return Ok(());
+        }
+        let first = mesh[0];
+        if mesh.iter().all(|&value| value == first) {
+            let constant = T::from_f64(first);
+            output.par_iter_mut().for_each(|pixel| *pixel = constant);
+            return Ok(());
+        }
+        // Squares halve the exponent range. Dividing by a power of two near
+        // the largest finite node is exact and keeps every square in range.
+        let peak = mesh
+            .iter()
+            .filter(|value| value.is_finite())
+            .fold(0.0_f64, |a, &v| a.max(v.abs()));
+        let scale = f64::from_bits(peak.to_bits() & f64::INFINITY.to_bits()).max(f64::MIN_POSITIVE);
+        let mut current: Vec<f64> = Vec::new();
+        current
+            .try_reserve_exact(mesh.len())
+            .map_err(|_| Error::Memory)?;
+        current.extend(mesh.iter().map(|&value| (value / scale) * (value / scale)));
+        let ndim = self.shape.len();
+        for axis in 0..ndim {
+            let outer: usize = self.shape[..axis].iter().product();
+            let nodes = self.mesh_shape[axis];
+            let inner: usize = self.mesh_shape[axis + 1..].iter().product();
+            let taps = &self.rms_taps[axis];
+            if axis + 1 == ndim {
+                output
+                    .par_chunks_mut(self.shape[axis])
+                    .enumerate()
+                    .for_each(|(line, out)| {
+                        let y = &current[line * nodes..(line + 1) * nodes];
+                        for (value, tap) in out.iter_mut().zip(taps) {
+                            let high = y[(tap.seg + 1).min(nodes - 1)];
+                            *value = T::from_f64(tap.eval(y[tap.seg], high).sqrt() * scale);
+                        }
+                    });
+                return Ok(());
+            }
+            let length = self.shape[axis];
+            let mut next = Vec::new();
+            next.try_reserve_exact(outer * length * inner)
+                .map_err(|_| Error::Memory)?;
+            next.resize(outer * length * inner, 0.0);
+            next.par_chunks_mut(inner)
+                .enumerate()
+                .for_each(|(row, out)| {
+                    let (o, p) = (row / length, row % length);
+                    let tap = taps[p];
+                    let low = (o * nodes + tap.seg) * inner;
+                    let high = (o * nodes + (tap.seg + 1).min(nodes - 1)) * inner;
+                    for (j, value) in out.iter_mut().enumerate() {
+                        *value = tap.eval(current[low + j], current[high + j]);
+                    }
+                });
+            current = next;
+        }
+        Ok(())
     }
 
     fn mesh_stats<T: FilterFloat>(
@@ -1242,6 +1371,36 @@ mod tests {
         for (index, (a, e)) in actual.iter().zip(expected).enumerate() {
             assert!((a - e).abs() <= tolerance, "{index}: {a} != {e}");
         }
+    }
+
+    #[test]
+    fn rms_map_interpolates_variance_with_nonnegative_weights() {
+        let expected: Vec<f64> = [1.0, 1.0, 1.0, 31.0, 91.0, 91.0, 31.0, 1.0_f64]
+            .iter()
+            .map(|v| v.sqrt())
+            .collect();
+        for interpolation in [MeshInterpolation::Spline, MeshInterpolation::SExtractor] {
+            let config = mean_config().interpolation(interpolation);
+            let plan = MeshBackground::new(&[2, 8], &[1, 2], &[1, 1], config).unwrap();
+            let mut rms = vec![0.0_f64; 16];
+            plan.interpolate_rms_into(&[1.0, 1.0, 11.0, 1.0, 1.0, 1.0, 11.0, 1.0], &mut rms)
+                .unwrap();
+            assert_eq!(&rms[..8], expected.as_slice());
+            assert_eq!(&rms[8..], expected.as_slice());
+        }
+        let plan = MeshBackground::new(&[5, 4], &[2, 2], &[1, 1], mean_config()).unwrap();
+        let mut rms = vec![0.0_f64; 20];
+        plan.interpolate_rms_into(&[0.0, 2.0, 0.0, 2.0, 0.0, 2.0], &mut rms)
+            .unwrap();
+        for row in rms.chunks(4) {
+            assert_eq!(row, [0.0, 1.0, 3.0_f64.sqrt(), 2.0]);
+        }
+        plan.interpolate_rms_into(&[1e300; 6], &mut rms).unwrap();
+        assert!(rms.iter().all(|&v| v == 1e300));
+        plan.interpolate_rms_into(&[1e300, 0.0, 1e300, 0.0, 1e300, 0.0], &mut rms)
+            .unwrap();
+        assert_eq!(rms[0], 1e300);
+        assert!(rms.iter().all(|&v| (0.0..=1e300).contains(&v)));
     }
 
     #[test]

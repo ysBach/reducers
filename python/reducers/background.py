@@ -214,9 +214,12 @@ def mesh_background(
         (photutils) replaces it when ``value > filter_threshold``. The RMS
         grid is replaced by its own window medians at the same meshes.
     interpolation : {'spline', 'sextractor'}, optional
-        `'spline'` (default) is a natural cubic spline along each axis with
-        nodes at mesh centers. `'sextractor'` (2-D only) targets the
-        interpolation behavior of sep 1.4.1.
+        Interpolation of the background map. `'spline'` (default) is a
+        natural cubic spline along each axis with nodes at mesh centers.
+        `'sextractor'` (2-D only) targets the interpolation behavior of sep
+        1.4.1. In both modes, the RMS map interpolates the variance linearly
+        between mesh centers, uses the nearest center outside them, and takes
+        the square root, so it is never negative.
 
     Returns
     -------

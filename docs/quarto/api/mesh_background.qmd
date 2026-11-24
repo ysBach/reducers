@@ -143,7 +143,7 @@ settings and lists the differences from SExtractor, sep, and photutils.
 
 <code>[**interpolation**]{.parameter-name} [:]{.parameter-annotation-sep} [{\'spline\', \'sextractor\'}]{.parameter-annotation}[, default =]{.parameter-default-sep} [\'spline\']{.parameter-default}</code>
 
-:   `'spline'` (default) is a natural cubic spline along each axis with nodes at mesh centers. `'sextractor'` (2-D only) targets the interpolation behavior of sep 1.4.1.
+:   Interpolation of the background map. `'spline'` (default) is a natural cubic spline along each axis with nodes at mesh centers. `'sextractor'` (2-D only) targets the interpolation behavior of sep 1.4.1. In both modes, the RMS map interpolates the variance linearly between mesh centers, uses the nearest center outside them, and takes the square root, so it is never negative.
 
 ## Returns {.doc-section .doc-section-returns}
 

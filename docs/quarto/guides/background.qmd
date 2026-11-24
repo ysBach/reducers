@@ -96,11 +96,22 @@ dtype. Results do not depend on the number of threads.
    mesh center `(k + 0.5)*b - 0.5`, also for a partial edge mesh. Outside the
    first and last nodes, the end cubic continues. One mesh on an axis gives a
    constant along it. Two meshes give a straight line. A plane is reproduced
-   exactly.
+   exactly. This step makes the background map.
+9. **RMS map.** In both interpolation modes, the variance (RMS squared) is
+   interpolated linearly between the same mesh centers, one axis at a time.
+   Outside the first and last centers, each axis uses the nearest center. The
+   map is the square root. All weights are nonnegative, so the map is never
+   negative and stays inside the range of the mesh RMS values up to rounding.
+   A cubic spline has negative weights: mesh RMS `[1, 1, 11, 1]` with 2-pixel
+   meshes gave -2.90625 at the last pixel. The linear map gives
+   `[1, 1, 1, 5.57, 9.54, 9.54, 5.57, 1]`.
+   The edge rule (nearest center) is a choice. Variance is interpolated,
+   because it is the quantity that adds.
 
 The Rust API exposes the same stages: `MeshBackground::new` validates the
 geometry and a `MeshConfig` once per shape, `estimate` returns a `MeshGrid`,
-and `interpolate_into` maps any mesh-shaped grid to full resolution.
+`interpolate_into` maps the background grid to full resolution, and
+`interpolate_rms_into` maps the RMS grid.
 
 ## Reference settings
 
@@ -184,6 +195,9 @@ result = mesh_background(
     one pixel wide, sep returns `[0, 3, 6, 9, 12, 15]`. It extrapolates
     the first segment across the rest of the image. The default natural
     spline passes through all six levels at their pixel centers.
+  - **RMS map.** sep interpolates its RMS grid with the same spline as the
+    background. reducers uses the linear variance map of step 9 in this
+    mode too, so the full RMS map does not follow sep.
 
 
 ### photutils
@@ -251,7 +265,8 @@ following cases. The table records the original pipeline measurements.
 | photutils, `float32` input | 7.7e-8 relative | 2 `float32` epsilons |
 | photutils, IDW-filled meshes without a tie at the 10th neighbor | float64 rounding | 1e-12 relative |
 
-In the 512×512 benchmark image (σ = 5, 64×64 meshes), the full maps differ
-from sep by at most 0.037 (background) and 0.0087 (RMS), and from photutils
-by at most 0.81 at the edges and 0.10 inside the outer ring of nodes. See
+In the 512×512 benchmark image (σ = 5, 64×64 meshes), the full background
+map differs from sep by at most 0.037. Before the RMS map rule of step 9, the
+full maps differed from photutils by at most 0.81 at the edges and 0.10 inside
+the outer ring of nodes. See
 [benchmarks](../performance/filters.qmd#mesh-background) for timings.

@@ -20,6 +20,11 @@
   and `percentile([1, inf, inf], 75)` is `inf`. A gap that overflows, as in
   `percentile([-1e308, 1e308], 25)`, gives `-5e307`. Results on finite data
   can change in the last bits.
+- `mesh_background` RMS maps interpolate the variance linearly between mesh
+  centers, use the nearest center outside them, and take the square root, in
+  both interpolation modes. The map is never negative. With
+  `interpolation="sextractor"` the full RMS map no longer follows sep. The
+  Rust method is `MeshBackground::interpolate_rms_into`.
 - Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
   the Rust benchmark.
 

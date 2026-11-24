@@ -184,6 +184,24 @@ def test_large_finite_constant_background(interpolation) -> None:
     np.testing.assert_array_equal(result.rms, 0)
 
 
+@pytest.mark.parametrize("interpolation", ["spline", "sextractor"])
+def test_rms_map_interpolates_variance_with_nonnegative_weights(interpolation) -> None:
+    # Mesh RMS [1, 1, 11, 1] along x: the variance is linear between mesh
+    # centers and equal to the nearest center outside them.
+    noise = np.repeat([1.0, 1.0, 11.0, 1.0], 2) * np.tile([-1.0, 1.0], 4)
+    image = np.tile(5.0 + noise, (4, 1))
+    result = mesh_background(image, 2, filter_size=1, interpolation=interpolation)
+    np.testing.assert_array_equal(result.mesh_rms, [[1, 1, 11, 1]] * 2)
+    expected = np.sqrt([1.0, 1.0, 1.0, 31.0, 91.0, 91.0, 31.0, 1.0])
+    np.testing.assert_array_equal(result.rms, np.tile(expected, (4, 1)))
+
+
+def test_rms_map_keeps_zero_nodes() -> None:
+    result = mesh_background(np.array([5.0, 5.0, 3.0, 7.0]), 2, filter_size=1)
+    np.testing.assert_array_equal(result.mesh_rms, [0, 2])
+    np.testing.assert_array_equal(result.rms, [0, 1, np.sqrt(3), 2])
+
+
 def test_one_pixel_box_width_uses_requested_interpolation() -> None:
     # One horizontal mesh row. Each mesh center is exactly on its pixel.
     levels = np.array([[0, 3, 1, 8, 4, 2]], dtype=np.float64)
