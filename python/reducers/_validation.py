@@ -10,6 +10,8 @@ _FLOAT_DTYPES = (np.float32, np.float64)
 
 
 def _as_real_numeric(a: object) -> np.ndarray:
+    if np.ma.isMaskedArray(a):
+        raise TypeError("masked arrays are not supported")
     arr = np.asarray(a)
     if arr.dtype.kind not in "biuf":
         raise TypeError(

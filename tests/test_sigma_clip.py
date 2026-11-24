@@ -780,3 +780,27 @@ def test_independent_reference_covers_asymmetric_lower_median_case() -> None:
         clip_cen="lmedian",
     )
     np.testing.assert_array_equal(got, expected)
+
+
+def test_masked_arrays_raise_instead_of_using_masked_values() -> None:
+    values = np.ma.array([1.0, 1.0, 1.0, 1e4], mask=[False, False, False, True])
+    stack = values.reshape(-1, 1)
+    calls = [
+        lambda: rd.sigclip(stack),
+        lambda: rd.sigclip_mask(stack),
+        lambda: rd.sigclip_restored_flags(stack),
+        lambda: rd.sigclip_combine(stack, combine="mean"),
+        lambda: rd.SigClip().apply(stack),
+        lambda: rd.sigclip_1d(values),
+        lambda: rd.sigclip_mask_1d(values),
+        lambda: rd.sigclip_combine_1d(values, combine="mean"),
+    ]
+    for call in calls:
+        with pytest.raises(TypeError, match="masked arrays are not supported"):
+            call()
+
+
+def test_memmap_stack_is_accepted(tmp_path) -> None:
+    stack = np.memmap(tmp_path / "stack.bin", dtype=np.float64, mode="w+", shape=(4, 1))
+    stack[:, 0] = [1.0, 1.0, 1.0, 1e4]
+    np.testing.assert_array_equal(rd.sigclip_mask(stack, sigma=1.0)[:, 0], [0, 0, 0, 1])

@@ -25,6 +25,8 @@
   both interpolation modes. The map is never negative. With
   `interpolation="sextractor"` the full RMS map no longer follows sep. The
   Rust method is `MeshBackground::interpolate_rms_into`.
+- Reducers and sigma clipping with `validate=True` raise `TypeError` for
+  NumPy masked arrays. Before, they used the masked values.
 - Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
   the Rust benchmark.
 

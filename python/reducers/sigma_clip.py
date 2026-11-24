@@ -38,6 +38,13 @@ __all__ = [
 ]
 
 
+def _as_unmasked(arr: object, *, validate: bool) -> np.ndarray:
+    """Return `arr` as an array. Validated calls reject masked arrays."""
+    if validate and np.ma.isMaskedArray(arr):
+        raise TypeError("masked arrays are not supported; pass the mask as `mask`")
+    return np.asarray(arr)
+
+
 def _floating_input(arr: np.ndarray) -> np.ndarray:
     """Convert supported integer inputs to the floating workspace dtype."""
     if arr.dtype in _PROMOTE_TO_FLOAT32_DTYPES:
@@ -64,7 +71,7 @@ def _validate_stack(arr: np.ndarray) -> np.ndarray:
 
 def _validate_values_1d(values: np.ndarray) -> np.ndarray:
     """Normalize vectors without changing the dtype-dependent clipping path."""
-    values = np.asarray(values)
+    values = _as_unmasked(values, validate=True)
     if values.ndim != 1:
         raise ValueError(f"values must be 1-D; got shape {values.shape}")
     return _floating_input(values)
@@ -212,7 +219,7 @@ def sigclip(
     validate: bool = True,
 ) -> RejectionResult:
     """Sigma-clipping rejection."""
-    arr = np.asarray(arr)
+    arr = _as_unmasked(arr, validate=validate)
     orig_shape = arr.shape
     trailing = arr.shape[1:]
     if validate:
@@ -310,7 +317,7 @@ def sigclip_mask(
     validate: bool = True,
 ) -> np.ndarray:
     """Return only the sigma-clipping rejection mask."""
-    arr = np.asarray(arr)
+    arr = _as_unmasked(arr, validate=validate)
     orig_shape = arr.shape
     if validate:
         arr = _validate_stack(arr)
@@ -392,7 +399,7 @@ def sigclip_restored_flags(
     validate: bool = True,
 ) -> np.ndarray:
     """Return per-sample restored-candidate flags for sigma clipping."""
-    arr = np.asarray(arr)
+    arr = _as_unmasked(arr, validate=validate)
     orig_shape = arr.shape
     if validate:
         arr = _validate_stack(arr)
@@ -440,7 +447,7 @@ def sigclip_combine(
     cb = combine.lower()
     if cb not in ("mean", "average", "avg", "median", "med"):
         raise NotImplementedError("fused sigclip currently supports mean and median")
-    arr = np.asarray(arr)
+    arr = _as_unmasked(arr, validate=validate)
     orig_shape = arr.shape
     trailing = orig_shape[1:]
     if validate:

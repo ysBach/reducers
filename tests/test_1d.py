@@ -581,3 +581,27 @@ def test_integer_percentile_returns_sample_at_whole_rank():
     a = np.array([0] * 7 + [1] + [10**18] * 18, dtype=np.int64)
     assert rd.percentile(a, 28.0) == 1.0
     assert rd.percentile(a, [28.0, 28.0]).tolist() == [1.0, 1.0]
+
+
+def test_masked_arrays_raise_instead_of_using_masked_values():
+    data = np.ma.array([1.0, 1e4], mask=[False, True])
+    stack = np.ma.array(np.ones((2, 3)), mask=[[False] * 3, [True] * 3])
+    calls = [
+        lambda: rd.mean(data),
+        lambda: rd.median(data),
+        lambda: rd.max(np.ma.array([1, 7], mask=[False, True])),
+        lambda: rd.mean(stack, axis=0),
+        lambda: rd.nanpercentile(stack, 50.0, axis=-1),
+        lambda: rd.average(np.ones(2), weights=data),
+        lambda: rd.sum(np.ones((2, 3)), axis=0, weights=stack),
+    ]
+    for call in calls:
+        with pytest.raises(TypeError, match="masked arrays are not supported"):
+            call()
+
+
+def test_memmap_input_is_accepted(tmp_path):
+    data = np.memmap(tmp_path / "data.bin", dtype=np.float64, mode="w+", shape=(2, 3))
+    data[:] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+    assert rd.mean(data) == 3.5
+    np.testing.assert_array_equal(rd.median(data, axis=0), [2.5, 3.5, 4.5])
