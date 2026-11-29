@@ -36,13 +36,6 @@ def _window_filter(
     )
 
 
-def _separable(method: object) -> bool:
-    """Return whether `method` selects the separable mean."""
-    if not isinstance(method, str) or method not in ("direct", "separable"):
-        raise ValueError("method must be 'direct' or 'separable'")
-    return method == "separable"
-
-
 def _validate_method(method: object, allowed: tuple[str, ...]) -> None:
     """Reject non-string or unsupported algorithm choices before native dispatch."""
     if not isinstance(method, str) or method not in allowed:
