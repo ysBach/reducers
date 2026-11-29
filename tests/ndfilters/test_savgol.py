@@ -239,6 +239,61 @@ def test_weights_follow_the_order_of_axes() -> None:
     np.testing.assert_array_equal(swapped, ordered)
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("mode", [*MODES, "reflect"])
+def test_large_common_offset_cancels_exactly(dtype: type, mode: str) -> None:
+    # Steps are whole multiples of the spacing at the offset, so offset + step
+    # is exact and the offset changes no derivative.
+    offset = dtype(1e16)
+    steps = np.spacing(offset) * np.random.default_rng(12).integers(-50, 51, 15)
+    steps = steps.astype(dtype)
+    constant = np.full(15, offset)
+    holes = np.zeros(15, dtype=bool)
+    holes[[3, 9]] = True
+    for deriv in (1, 2):
+        lifted = ndf.savgol_filter(offset + steps, 5, 2, deriv, mode=mode, cval=offset)
+        plain = ndf.savgol_filter(steps, 5, 2, deriv, mode=mode, cval=0.0)
+        np.testing.assert_array_equal(lifted, plain)
+        np.testing.assert_array_equal(
+            ndf.savgol_filter(constant, 5, 2, deriv, mode=mode, cval=offset), 0.0
+        )
+        lifted = ndf.nansavgol_filter(
+            offset + steps, 5, 2, deriv, mode=mode, cval=offset, mask=holes
+        )
+        plain = ndf.nansavgol_filter(
+            steps, 5, 2, deriv, mode=mode, cval=0.0, mask=holes
+        )
+        assert np.isfinite(plain).all()
+        np.testing.assert_array_equal(lifted, plain)
+    np.testing.assert_array_equal(
+        ndf.savgol_filter(constant, 5, 2, mode=mode, cval=offset), constant
+    )
+
+
+@pytest.mark.parametrize(("basis", "polyorder"), [("total", 2), ("per_axis", (2, 1))])
+def test_large_common_offset_cancels_in_weighted_2d_fits(
+    basis: str, polyorder: int | tuple[int, int]
+) -> None:
+    rng = np.random.default_rng(13)
+    offset = 1e16
+    steps = 2.0 * rng.integers(-50, 51, size=(9, 10))
+    holes = rng.random(steps.shape) < 0.15
+    options = {
+        "window_length": (5, 3),
+        "polyorder": polyorder,
+        "deriv": (1, 1),
+        "basis": basis,
+        "weights": rng.uniform(0.5, 2.0, size=(5, 3)),
+        "mode": ("interp", "mirror"),
+    }
+    lifted = ndf.nansavgol_filter(offset + steps, mask=holes, **options)
+    plain = ndf.nansavgol_filter(steps, mask=holes, **options)
+    assert holes.any() and np.isfinite(plain).all()
+    np.testing.assert_array_equal(lifted, plain)
+    flat = ndf.nansavgol_filter(np.full(steps.shape, offset), mask=holes, **options)
+    np.testing.assert_array_equal(flat, 0.0)
+
+
 @pytest.mark.parametrize(
     ("kwargs", "error"),
     [

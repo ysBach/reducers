@@ -4,7 +4,7 @@ use crate::Float;
 use rayon::prelude::*;
 
 use crate::ndfilters::boundary::{map_index, BoundaryMode};
-use crate::ndfilters::convolution::finite_weighted;
+use crate::ndfilters::convolution::{finite_weighted, WeightedSum};
 use crate::ndfilters::error::Error;
 use crate::ndfilters::plan::FilterFloat;
 use crate::ndfilters::reduction::InvalidPolicy;
@@ -332,6 +332,8 @@ pub(crate) struct SavgolConfig<T> {
     factor: f64,
     /// Full centered-window coefficients per tap.
     center: Vec<f64>,
+    /// Tap of the centered coefficient with the largest magnitude.
+    center_peak: usize,
     /// Full window: row-major `taps x terms` map from functional to coefficients.
     projector: Vec<f64>,
     /// Centered coefficients in window C order, zero for zero-weight positions.
@@ -690,6 +692,7 @@ impl<T: Copy> SavgolConfig<T> {
             scale,
             factor,
             center: Vec::new(),
+            center_peak: 0,
             projector,
             dense: Vec::new(),
             output_len,
@@ -713,6 +716,7 @@ impl<T: Copy> SavgolConfig<T> {
                 tap += 1;
             }
         }
+        config.center_peak = largest_magnitude(center.iter().copied());
         config.center = center;
         config.dense = dense;
         Ok(config)
@@ -783,12 +787,45 @@ impl Scratch {
     }
 }
 
+/// Position of the first coefficient with the largest magnitude.
+fn largest_magnitude(coefficients: impl Iterator<Item = f64>) -> usize {
+    let (mut peak, mut largest) = (0, 0.0);
+    for (index, coefficient) in coefficients.enumerate() {
+        if coefficient.abs() > largest {
+            (peak, largest) = (index, coefficient.abs());
+        }
+    }
+    peak
+}
+
 /// Sum `values * coefficients`. An infinite value gives an infinity with the
 /// sign of value times coefficient; both signs, or a zero coefficient, give NaN.
-fn weighted_sum(pairs: &mut Vec<(f64, f64)>, terms: impl Iterator<Item = (f64, f64)>) -> f64 {
-    pairs.clear();
+///
+/// Every fit contains the constant polynomial, so the exact coefficients sum
+/// to one for the fitted value (`fitted_value`) and to zero for a derivative.
+/// The sum is therefore taken over `coefficient * (value - reference)`, plus
+/// `reference` for the fitted value, so a large offset common to the window
+/// cancels before any product is rounded. The caller passes the value whose
+/// coefficient has the largest magnitude. Then `sum |c (value - reference)|`
+/// is at most `1 + sum |c| / max |c|` times `sum |c value|`, which bounds the
+/// growth of the rounding error. When some `value - reference` or the shifted
+/// result is not finite, the values are summed unshifted.
+fn weighted_sum(
+    pairs: &mut Vec<(f64, f64)>,
+    terms: impl Iterator<Item = (f64, f64)> + Clone,
+    reference: f64,
+    fitted_value: bool,
+) -> f64 {
+    // An infinite reference means an infinite term, so the shift is unused.
+    let reference = if reference.is_finite() {
+        reference
+    } else {
+        0.0
+    };
+    let mut shifted_sum = WeightedSum::new(false);
     let (mut positive, mut negative) = (false, false);
-    for (value, coefficient) in terms {
+    let mut finite = true;
+    for (value, coefficient) in terms.clone() {
         if value.is_infinite() {
             if coefficient == 0.0 {
                 return f64::NAN;
@@ -800,14 +837,37 @@ fn weighted_sum(pairs: &mut Vec<(f64, f64)>, terms: impl Iterator<Item = (f64, f
             }
         } else if coefficient != 0.0 {
             // A finite sample times a zero coefficient adds nothing.
-            pairs.push((value, coefficient));
+            let shifted = value - reference;
+            finite &= shifted.is_finite();
+            shifted_sum.add(shifted, coefficient);
         }
     }
     match (positive, negative) {
         (true, true) => f64::NAN,
         (true, false) => f64::INFINITY,
         (false, true) => f64::NEG_INFINITY,
-        (false, false) => finite_weighted(pairs, false),
+        (false, false) => {
+            let nonzero = terms.filter(|&(_, coefficient)| coefficient != 0.0);
+            if finite {
+                // Products that overflow or underflow need the binary-scaled sum.
+                let sum = shifted_sum.finish().unwrap_or_else(|| {
+                    pairs.clear();
+                    pairs.extend(
+                        nonzero
+                            .clone()
+                            .map(|(value, coefficient)| (value - reference, coefficient)),
+                    );
+                    finite_weighted(pairs, false)
+                });
+                let result = if fitted_value { reference + sum } else { sum };
+                if result.is_finite() {
+                    return result;
+                }
+            }
+            pairs.clear();
+            pairs.extend(nonzero);
+            finite_weighted(pairs, false)
+        }
     }
 }
 
@@ -895,6 +955,7 @@ fn evaluate<T: Float>(
         shift,
         ..
     } = scratch;
+    let fitted_value = config.derivative.iter().all(|&order| order == 0);
     let result = if retained.len() == taps {
         if shifted {
             config.functional(shift, functional);
@@ -905,11 +966,15 @@ fn evaluate<T: Float>(
             weighted_sum(
                 pairs,
                 values.iter().copied().zip(coefficients.iter().copied()),
+                values[largest_magnitude(coefficients.iter().copied())],
+                fitted_value,
             )
         } else {
             weighted_sum(
                 pairs,
                 values.iter().copied().zip(config.center.iter().copied()),
+                values[config.center_peak],
+                fitted_value,
             )
         }
     } else if !omit || retained.len() < min_count || retained.len() < terms {
@@ -926,12 +991,20 @@ fn evaluate<T: Float>(
             config.functional(shift, functional);
             solver.project(functional);
             let projected = &solver.projected;
+            let coefficient = |row: usize, tap: usize| projected[row] * config.root_weights[tap];
             weighted_sum(
                 pairs,
                 retained
                     .iter()
                     .enumerate()
-                    .map(|(row, &tap)| (values[tap], projected[row] * config.root_weights[tap])),
+                    .map(|(row, &tap)| (values[tap], coefficient(row, tap))),
+                values[retained[largest_magnitude(
+                    retained
+                        .iter()
+                        .enumerate()
+                        .map(|(row, &tap)| coefficient(row, tap)),
+                )]],
+                fitted_value,
             )
         } else {
             f64::NAN
@@ -1193,6 +1266,86 @@ mod tests {
         for (index, value) in result.iter().enumerate() {
             assert_eq!(value.is_nan(), (3..=7).contains(&index), "{index}");
         }
+    }
+
+    #[test]
+    fn large_common_offset_cancels_exactly() {
+        // 1e16 + 2k is exact, so the offset changes no derivative and the
+        // fitted value of a constant is the constant.
+        let offset = 1e16;
+        let steps: Vec<f64> = [3, -7, 0, 12, 5, -1, 8, -4, 2, 6, -9]
+            .iter()
+            .map(|&k| 2.0 * k as f64)
+            .collect();
+        let lifted: Vec<f64> = steps.iter().map(|step| offset + step).collect();
+        let mut holed = steps.clone();
+        holed[4] = f64::NAN;
+        let lifted_holed: Vec<f64> = holed.iter().map(|step| offset + step).collect();
+        let boundaries = [
+            FitBoundary::Interp,
+            FitBoundary::Pad(BoundaryMode::Reflect),
+            FitBoundary::Pad(BoundaryMode::Constant),
+            FitBoundary::Pad(BoundaryMode::Nearest),
+            FitBoundary::Pad(BoundaryMode::Mirror),
+            FitBoundary::Pad(BoundaryMode::Wrap),
+        ];
+        for boundary in boundaries {
+            for policy in [InvalidPolicy::Propagate, SKIP] {
+                let build = |kernel: &SavgolKernel, cval: f64| {
+                    SavitzkyGolay::new(&[11], kernel, policy, cval).unwrap()
+                };
+                let kernel = SavgolKernel::new([5], PolynomialBasis::TotalDegree(2))
+                    .weights([1.0, 0.5, 2.0, 0.75, 1.5])
+                    .boundary(boundary);
+                let value = build(&kernel, offset);
+                assert_eq!(value.apply(&[offset; 11]).unwrap(), vec![offset; 11]);
+                for order in [1, 2] {
+                    let kernel = kernel.clone().derivative([order]);
+                    let (plain, lifted_plan) = (build(&kernel, 0.0), build(&kernel, offset));
+                    assert_eq!(lifted_plan.apply(&[offset; 11]).unwrap(), vec![0.0; 11]);
+                    assert_eq!(
+                        lifted_plan.apply(&lifted).unwrap(),
+                        plain.apply(&steps).unwrap()
+                    );
+                    if policy == SKIP {
+                        let expected = plain.apply(&holed).unwrap();
+                        assert!(expected.iter().all(|v| v.is_finite()));
+                        assert_eq!(lifted_plan.apply(&lifted_holed).unwrap(), expected);
+                    }
+                }
+            }
+        }
+        let kernel = SavgolKernel::new([5, 3], PolynomialBasis::PerAxisDegree(vec![2, 1]))
+            .derivative([1, 1])
+            .boundaries([FitBoundary::Interp, FitBoundary::Pad(BoundaryMode::Mirror)]);
+        let image: Vec<f64> = (0..42).map(|i| 2.0 * ((i * 7) % 11) as f64).collect();
+        let lifted: Vec<f64> = image.iter().map(|step| offset + step).collect();
+        let mixed = plan(&[6, 7], kernel, InvalidPolicy::Propagate);
+        assert_eq!(mixed.apply(&[offset; 42]).unwrap(), vec![0.0; 42]);
+        assert_eq!(mixed.apply(&lifted).unwrap(), mixed.apply(&image).unwrap());
+    }
+
+    #[test]
+    fn overflow_of_the_shifted_sum_uses_the_unshifted_sum() {
+        // r = 1e308 has the largest coefficient. The second value minus r
+        // overflows.
+        let terms = [(1e308, 1.0), (-1.7e308, 0.5), (2.0, 0.25)];
+        let mut pairs = Vec::new();
+        let expected = finite_weighted(&terms, false);
+        assert!(expected.is_finite());
+        assert_eq!(
+            weighted_sum(&mut pairs, terms.into_iter(), 1e308, false),
+            expected
+        );
+        // Each value minus r is finite, but the shifted sum is below -f64::MAX
+        // while the fitted value is finite.
+        let terms = [(1e308, 1.0), (-0.7e308, 0.9), (1.79e308, -0.9)];
+        let expected = finite_weighted(&terms, false);
+        assert!(expected.is_finite());
+        assert_eq!(
+            weighted_sum(&mut pairs, terms.into_iter(), 1e308, true),
+            expected
+        );
     }
 
     #[test]

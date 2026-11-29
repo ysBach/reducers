@@ -27,6 +27,11 @@
   Rust method is `MeshBackground::interpolate_rms_into`.
 - Reducers and sigma clipping with `validate=True` raise `TypeError` for
   NumPy masked arrays. Before, they used the masked values.
+- Savitzky-Golay filters subtract one sample of each window before the
+  weighted sum, so an offset common to the window cancels before rounding.
+  The derivative of a constant 1e16 is now exactly 0 (before, up to 4.25 in
+  size), and the fitted value is exactly 1e16. Results on other data can
+  change in the last bits.
 - Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
   the Rust benchmark.
 
