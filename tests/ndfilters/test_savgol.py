@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
 import reducers.ndfilters as ndf
@@ -292,6 +294,88 @@ def test_large_common_offset_cancels_in_weighted_2d_fits(
     np.testing.assert_array_equal(lifted, plain)
     flat = ndf.nansavgol_filter(np.full(steps.shape, offset), mask=holes, **options)
     np.testing.assert_array_equal(flat, 0.0)
+
+
+def test_fitted_value_rounding_is_bounded_with_the_largest_coefficient_sample() -> None:
+    # Window 5, order 4 interpolates: the centre coefficient is near 1 and the
+    # others are rounding residues near 1e-16. The sum is taken relative to the
+    # centre sample y_c, so its exact value is T = y_c + sum c_j (y_j - y_c)
+    # over the other taps. Their stored coefficients come exactly from an
+    # impulse response, whose centre sample is 0.
+    u = Fraction(1, 2**53)
+
+    def gamma(k: int) -> Fraction:
+        return k * u / (1 - k * u)
+
+    impulse = np.zeros(9)
+    impulse[4] = 1.0
+    response = ndf.savgol_filter(impulse, 5, 4)
+    taps = (0, 1, 3, 4)
+    coefficients = [Fraction(response[6 - tap]) for tap in taps]
+    # Shift and product: gamma(2). Compensated sum of 5 terms: u for the sum
+    # plus (1 + u) gamma(5)^2 for its correction term. Final addition of y_c: u.
+    factor = gamma(2) + (1 + gamma(2)) * (u + (1 + u) * gamma(5) ** 2)
+    data = np.random.default_rng(14).normal(size=60)
+    data[[6, 17, 28, 39, 50]] = [1e12, -1e12, 3e15, -3e15, 1e14]
+    result = ndf.savgol_filter(data, 5, 4)
+    for index in range(2, 58):
+        window = [Fraction(value) for value in data[index - 2 : index + 3]]
+        terms = [
+            c * (window[tap] - window[2])
+            for c, tap in zip(coefficients, taps, strict=True)
+        ]
+        target = window[2] + sum(terms)
+        bound = (1 + u) * factor * sum(abs(value) for value in terms) + u * abs(target)
+        assert abs(Fraction(result[index]) - target) <= bound, index
+
+
+@pytest.mark.parametrize("omit", [False, True])
+def test_fitted_value_of_an_offset_quadratic_is_exact(omit: bool) -> None:
+    # 1e16 + 2 (x - 20)^2 is exact on the integer grid, where the spacing at
+    # 1e16 is 2. The offset cancels in every difference, so the shifted sum
+    # equals the one for the quadratic alone. The output for the quadratic
+    # bounds how far reference + shifted sum is from the sample. Below 1, half
+    # the spacing, the output with the offset rounds to the sample exactly.
+    offset = 1e16
+    quadratic = 2.0 * (np.arange(41.0) - 20.0) ** 2
+    holes = np.zeros(41, dtype=bool)
+    holes[[7, 26]] = omit
+
+    def fit(values: np.ndarray) -> np.ndarray:
+        return ndf.nansavgol_filter(values, 5, 2, mask=holes)
+
+    plain = fit(quadratic)
+    assert np.max(np.abs(plain - quadratic) + np.spacing(np.abs(plain))) < 1.0
+    np.testing.assert_array_equal(fit(offset + quadratic), offset + quadratic)
+
+
+def test_infinite_samples_follow_the_sign_of_their_coefficient() -> None:
+    # An infinite sample gives an infinity with the sign of sample times
+    # coefficient, and both signs give NaN. Centred coefficients for window 5,
+    # order 2: (-3, 12, 17, 12, -3) / 35.
+    signs = np.array([-1.0, 1.0, 1.0, 1.0, -1.0])
+    data = 1e16 + 2.0 * np.random.default_rng(15).integers(-50, 51, 41)
+    data[[10, 30, 32]] = [np.inf, np.inf, -np.inf]
+    expected = np.zeros(41)
+    for index in range(41):
+        window = data[np.clip(np.arange(index - 2, index + 3), 0, 40)]
+        infinite = {
+            np.sign(value) * sign
+            for value, sign in zip(window, signs, strict=True)
+            if np.isinf(value)
+        }
+        if len(infinite) == 2:
+            expected[index] = np.nan
+        elif infinite:
+            expected[index] = infinite.pop() * np.inf
+    finite = expected == 0.0
+    assert np.isnan(expected).any() and np.isinf(expected).any()
+    for result in (
+        ndf.savgol_filter(data, 5, 2, mode="nearest"),
+        ndf.nansavgol_filter(data, 5, 2, mode="nearest"),
+    ):
+        np.testing.assert_array_equal(result[~finite], expected[~finite])
+        assert np.isfinite(result[finite]).all()
 
 
 @pytest.mark.parametrize(
