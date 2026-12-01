@@ -68,9 +68,11 @@ set them.
    root package entry in each tracked lockfile (`uv.lock`, `Cargo.lock`).
    Refresh the lockfiles, for example with `cargo check --no-default-features`
    and `uv lock --no-sources`.
-2. In `CHANGELOG.md`, move all pending notes into one nonempty section
-   `## X.Y.Z - YYYY-MM-DD` with the real date. Leave `Unreleased` empty or
-   remove it.
+2. In `CHANGELOG.md` and `CHANGELOG_FULL.md`, move all pending notes into one
+   nonempty section `## X.Y.Z - YYYY-MM-DD` with the real date. Leave
+   `Unreleased` empty or remove it. `CHANGELOG.md` has one short line for
+   each change that users notice. `CHANGELOG_FULL.md` has every detail. The
+   GitHub release notes come from `CHANGELOG.md`.
 3. Run the local check with a project `.venv` and Python 3.11 or later:
 
    ```sh

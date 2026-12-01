@@ -1,45 +1,40 @@
 # Changelog
 
+For details, examples and migration notes, see [CHANGELOG_FULL.md](https://github.com/ysBach/reducers/blob/main/CHANGELOG_FULL.md).
+
 ## Unreleased
 
-- Docs, examples, and tests use the short name `rdf` for
-  `reducers.ndfilters` (`import reducers.ndfilters as rdf`). It pairs with
-  `rd` for `reducers`. The module path does not change.
+- Docs use the short name `rdf` for `reducers.ndfilters` (was `ndf`).
 
 ## 0.5.0 - 2026-12-01
 
-- Merge the `ndfiltrs` 0.2.0 package into `reducers`. Its filters are now
-  `reducers.ndfilters` (short name `ndf`), `fixpix` is
-  `reducers.interpolate.fixpix`, and `mesh_background` and `MeshBackground`
-  are in `reducers.background`. The Rust code is `reducers::ndfilters`.
-- `reducers.get_num_threads` replaces `ndfiltrs.get_num_threads`. Both read
-  the one Rayon global thread pool.
-- `import reducers` gives `reducers.ndfilters`, `reducers.interpolate`, and
+### Breaking
+
+- Reducers and sigma clipping with `validate=True` raise `TypeError` for NumPy
+  masked arrays. Before, they used the masked values.
+
+### Added
+
+- Merge `ndfiltrs` 0.2.0 into `reducers`: `reducers.ndfilters` (short name `ndf`),
+  `reducers.interpolate.fixpix` and `reducers.background`. Rust: `reducers::ndfilters`.
+- `import reducers` gives `reducers.ndfilters`, `reducers.interpolate` and
   `reducers.background`. Each loads on first use.
-- Rewrite `reject::pclip` and `reject::pclip_offset`. Results are unchanged
-  except in one case: with `nkeep = 0` and `sigma_upper` at or below 0, or
-  NaN, the old code could keep the lowest sample although it met the
-  rejection rule. The new code rejects it.
+- `reducers.get_num_threads` replaces `ndfiltrs.get_num_threads`.
 - Ship `py.typed`.
-- Percentiles detect a whole rank exactly, and an infinite neighbour gives
-  that infinity instead of NaN: `percentile([-inf, 1, 2], 25)` is `-inf`
-  and `percentile([1, inf, inf], 75)` is `inf`. A gap that overflows, as in
-  `percentile([-1e308, 1e308], 25)`, gives `-5e307`. Results on finite data
-  can change in the last bits.
-- `mesh_background` RMS maps interpolate the variance linearly between mesh
-  centers, use the nearest center outside them, and take the square root, in
-  both interpolation modes. The map is never negative. With
-  `interpolation="sextractor"` the full RMS map no longer follows sep. The
-  Rust method is `MeshBackground::interpolate_rms_into`.
-- Reducers and sigma clipping with `validate=True` raise `TypeError` for
-  NumPy masked arrays. Before, they used the masked values.
-- Savitzky-Golay filters subtract one sample of each window before the
-  weighted sum, so an offset common to the window cancels before rounding.
-  The derivative of a constant 1e16 is now exactly 0 (before, up to 4.25 in
-  size), and the fitted value is exactly 1e16. Results on other data can
-  change in the last bits.
-- Add the `test-hooks` and `benchmark` Cargo features, used by the tests and
-  the Rust benchmark.
+
+### Changed
+
+- Percentiles detect a whole rank exactly. An infinite neighbour gives that infinity, not NaN.
+  A gap that overflows gives a finite value. Results on finite data can change in the last bits.
+- `mesh_background` RMS maps interpolate the variance and are never negative. With
+  `interpolation="sextractor"`, the full RMS map no longer follows sep.
+- Savitzky-Golay filters cancel an offset common to the window before rounding. The
+  derivative of a constant 1e16 is now exactly 0. Other results can change in the last bits.
+
+### Fixed
+
+- `reject::pclip`, `reject::pclip_offset`: with `nkeep = 0` and `sigma_upper` <= 0 or NaN,
+  they reject the lowest sample when it meets the rejection rule. Before, they could keep it.
 
 ## 0.4.2 - 2026-11-20
 
