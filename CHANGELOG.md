@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-01
 
 - Merge the `ndfiltrs` 0.2.0 package into `reducers`. Its filters are now
   `reducers.ndfilters` (short name `ndf`), `fixpix` is
