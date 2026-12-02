@@ -4,6 +4,10 @@
 
 Rust-backed reduction functions for NumPy arrays - plain (numpy-like) and NaN-aware.
 
+<p align="center">
+  <img src="docs/quarto/assets/logo.png" alt="reducers logo" width="170">
+</p>
+
 * Full documentation: <https://ysbach.github.io/reducers/>
 * Rust API reference: <https://docs.rs/reducers>
 

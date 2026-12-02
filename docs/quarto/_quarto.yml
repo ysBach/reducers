@@ -33,7 +33,10 @@ interlinks:
 website:
   title: "reducers"
   site-url: https://ysbach.github.io/reducers/
+  favicon: assets/logo.png
   navbar:
+    logo: assets/logo.png
+    logo-alt: reducers logo
     left:
       - href: index.qmd
         text: Home
