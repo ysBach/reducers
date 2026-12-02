@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Docs, examples, and tests use the short name `rdf` for
+  `reducers.ndfilters` (`import reducers.ndfilters as rdf`). It pairs with
+  `rd` for `reducers`. The module path does not change.
+
 ## 0.5.0 - 2026-12-01
 
 - Merge the `ndfiltrs` 0.2.0 package into `reducers`. Its filters are now
