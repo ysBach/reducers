@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 from tests.ndfilters._reference import MODES, _map_index
 
@@ -94,7 +94,7 @@ def test_matches_literal_windows(
     for modes in [(mode,) * ndim for mode in MODES] + [mixed]:
         for cval in (2.5, np.nan):
             expected = _reference(array, full, modes, cval=cval)
-            actual = ndf.variable_mean_filter(array, size, mode=modes, cval=cval)
+            actual = rdf.variable_mean_filter(array, size, mode=modes, cval=cval)
             _assert_close(actual, expected)
             for ignore_inf, min_count in ((False, 1), (True, 3)):
                 expected = _reference(
@@ -106,7 +106,7 @@ def test_matches_literal_windows(
                     ignore_inf=ignore_inf,
                     min_count=min_count,
                 )
-                actual = ndf.nanvariable_mean_filter(
+                actual = rdf.nanvariable_mean_filter(
                     array,
                     size,
                     mode=modes,
@@ -126,8 +126,8 @@ def test_constant_map_matches_fixed_window_mean(
     rng = np.random.default_rng(7)
     array = _random_array(rng, (6, 7), dtype, special=True)
     size = np.stack([np.full(array.shape, length) for length in window])
-    expected = ndf.nanmean_filter(array, window, mode=mode, cval=1.5, method="boxcar")
-    actual = ndf.nanvariable_mean_filter(array, size, mode=mode, cval=1.5)
+    expected = rdf.nanmean_filter(array, window, mode=mode, cval=1.5, method="boxcar")
+    actual = rdf.nanvariable_mean_filter(array, size, mode=mode, cval=1.5)
     _assert_close(actual, expected)
 
 
@@ -136,14 +136,14 @@ def test_radius_equals_odd_size() -> None:
     array = rng.normal(size=(9, 8))
     radius = rng.integers(0, 6, size=(2, 9, 8))
     np.testing.assert_array_equal(
-        ndf.variable_mean_filter(array, radius=radius, mode="mirror"),
-        ndf.variable_mean_filter(array, 2 * radius + 1, mode="mirror"),
+        rdf.variable_mean_filter(array, radius=radius, mode="mirror"),
+        rdf.variable_mean_filter(array, 2 * radius + 1, mode="mirror"),
     )
 
 
 def test_window_below_min_count_is_nan() -> None:
     array = np.arange(5.0)
-    out = ndf.nanvariable_mean_filter(array, np.array([1, 3, 5, 3, 1]), min_count=3)
+    out = rdf.nanvariable_mean_filter(array, np.array([1, 3, 5, 3, 1]), min_count=3)
     assert np.isnan(out[[0, 4]]).all()
     np.testing.assert_allclose(out[1:4], [1.0, 2.0, 3.0])
 
@@ -152,8 +152,8 @@ def test_accuracy_on_a_bright_image_stays_within_the_documented_bound() -> None:
     rng = np.random.default_rng(11)
     array = 1.0e4 + rng.normal(scale=10.0, size=(600, 700))
     size = np.full(array.shape, 3)
-    expected = ndf.mean_filter(array, 3, method="boxcar")
-    actual = ndf.variable_mean_filter(array, size)
+    expected = rdf.mean_filter(array, 3, method="boxcar")
+    actual = rdf.variable_mean_filter(array, size)
     # Documented first-order bound on a window sum, divided by the count 9.
     bound = 2.0**-53 * 2**array.ndim * array.ndim * np.abs(array).sum() / 9
     assert np.abs(actual - expected).max() < bound
@@ -161,7 +161,7 @@ def test_accuracy_on_a_bright_image_stays_within_the_documented_bound() -> None:
 
 def test_empty_array_keeps_shape() -> None:
     array = np.empty((0, 3), dtype=np.float32)
-    out = ndf.variable_mean_filter(array, np.ones((0, 3), dtype=np.int64))
+    out = rdf.variable_mean_filter(array, np.ones((0, 3), dtype=np.int64))
     assert out.shape == (0, 3)
     assert out.dtype == np.float32
 
@@ -186,7 +186,7 @@ def test_empty_array_keeps_shape() -> None:
 )
 def test_rejects_invalid_arguments(kwargs: dict, error: type) -> None:
     with pytest.raises(error):
-        ndf.variable_mean_filter(np.zeros((3, 4)), **kwargs)
+        rdf.variable_mean_filter(np.zeros((3, 4)), **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -199,4 +199,4 @@ def test_rejects_invalid_arguments(kwargs: dict, error: type) -> None:
 )
 def test_nan_variant_rejects_invalid_policy(kwargs: dict, error: type) -> None:
     with pytest.raises(error):
-        ndf.nanvariable_mean_filter(np.zeros(4), np.ones(4, int), **kwargs)
+        rdf.nanvariable_mean_filter(np.zeros(4), np.ones(4, int), **kwargs)

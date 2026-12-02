@@ -26,7 +26,7 @@ from typing import Any
 import astroscrappy
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from astroscrappy.utils import median_utils
 from numpy.typing import NDArray
 
@@ -81,7 +81,7 @@ def benchmark(
             separable_reference = np.median(column_windows, axis=-1)
             runners: dict[str, Callable[[], FloatArray]] = {
                 "ndfiltrs_exact": partial(
-                    ndf.median_filter, array, size, mode="reflect"
+                    rdf.median_filter, array, size, mode="reflect"
                 ),
                 "astroscrappy_exact": partial(
                     getattr(median_utils, f"medfilt{size}"), array
@@ -184,7 +184,7 @@ def benchmark(
         "benchmark": Path(__file__),
         "common": Path(__file__).with_name("_common.py"),
         "ndfiltrs_extension": Path(rd._core.__file__),
-        "ndfiltrs_api": Path(ndf.__file__).with_name("_api.py"),
+        "ndfiltrs_api": Path(rdf.__file__).with_name("_api.py"),
         "astroscrappy_extension": Path(median_utils.__file__),
     }
     if baseline is not None:

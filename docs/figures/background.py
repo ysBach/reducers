@@ -13,7 +13,7 @@ import logging
 import _style
 import matplotlib.pyplot as plt
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from matplotlib.axes import Axes
 from matplotlib.colors import to_rgba
 from matplotlib.patches import FancyArrowPatch, Patch, Rectangle
@@ -501,15 +501,15 @@ def variance_check() -> None:
     signal = _style.demo_signal()
     n = signal.data.size
     variance = np.where(np.arange(n) < 100, 1.0, 4.0)  # Arbitrary step in the noise.
-    kernel = ndf.kernels.gaussian(3.0, ndim=1)  # Arbitrary width (3 samples).
+    kernel = rdf.kernels.gaussian(3.0, ndim=1)  # Arbitrary width (3 samples).
     rng = np.random.default_rng(_style.SEED)
     draws = np.sqrt(variance) * rng.standard_normal((REALIZATIONS, n))
     noise = np.broadcast_to(variance, draws.shape)
     stack_kernel = kernel[np.newaxis, :]  # Filter each draw along its own row.
-    raw, raw_var = ndf.convolve_variance(draws, noise, stack_kernel)
+    raw, raw_var = rdf.convolve_variance(draws, noise, stack_kernel)
     gap = np.isnan(signal.data)  # The shared 6-sample NaN gap.
     draws[:, gap] = np.nan
-    smooth, smooth_var = ndf.nanconvolve_variance(draws, noise, stack_kernel)
+    smooth, smooth_var = rdf.nanconvolve_variance(draws, noise, stack_kernel)
     # Reference without grouping: sum_j w_j**2 v_p(j) on the reflect-padded row.
     padded = np.pad(variance, kernel.size // 2, mode="symmetric")
     naive = np.convolve(padded, kernel**2, mode="valid")
@@ -617,16 +617,16 @@ def matched_filter() -> None:
     """Map the matched-filter S/N of the background-subtracted shared image."""
     image = _style.demo_image()
     result = mesh_background(image.data, BOX, mask=image.mask)
-    psf = ndf.kernels.gaussian(PSF_SIGMA, ndim=2)
+    psf = rdf.kernels.gaussian(PSF_SIGMA, ndim=2)
     subtracted = np.where(image.mask, np.nan, image.data - result.background)
-    detect = ndf.matched_filter(subtracted, result.rms**2, psf)
-    exact = ndf.matched_filter(
+    detect = rdf.matched_filter(subtracted, result.rms**2, psf)
+    exact = rdf.matched_filter(
         np.where(image.mask, np.nan, image.data - image.background),
         np.full(image.data.shape, image.sigma**2),
         psf,
     )
     stars = image.noise_free - image.background
-    far = ndf.max_filter(stars, 9) < 0.01  # No star light within 4 pixels.
+    far = rdf.max_filter(stars, 9) < 0.01  # No star light within 4 pixels.
     threshold = 5.0  # Detection threshold in S/N units (arbitrary).
     logger.info(
         "matched filter: max S/N away from stars %.2f, template sum/sqrt(sum sq) %.2f",

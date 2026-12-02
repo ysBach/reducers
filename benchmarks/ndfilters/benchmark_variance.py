@@ -18,15 +18,15 @@ from pathlib import Path
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 from benchmarks.ndfilters._common import load_baseline, make_input
 
 # Gaussian with FWHM 3 px (sigma = 3 / 2.3548), support 4 sigma.
 # Moffat with FWHM 4 px and beta 2.5: alpha = 4 / (2 sqrt(2**(1/2.5) - 1)).
 KERNELS = {
-    "gaussian_fwhm3_13x13": ndf.kernels.gaussian(3 / 2.3548, ndim=2, radius=6),
-    "moffat_fwhm4_25x25": ndf.kernels.moffat(
+    "gaussian_fwhm3_13x13": rdf.kernels.gaussian(3 / 2.3548, ndim=2, radius=6),
+    "moffat_fwhm4_25x25": rdf.kernels.moffat(
         4 / (2 * np.sqrt(2 ** (1 / 2.5) - 1)), 2.5, ndim=2, radius=12
     ),
 }
@@ -60,7 +60,7 @@ def _check(actual: np.ndarray, expected: np.ndarray) -> float:
 
 
 def _raw_ours(data: np.ndarray, variance: np.ndarray, kernel: np.ndarray) -> tuple:
-    return ndf.convolve_variance(data, variance, kernel, mode="constant", cval=0.0)
+    return rdf.convolve_variance(data, variance, kernel, mode="constant", cval=0.0)
 
 
 def _raw_astropy(
@@ -71,7 +71,7 @@ def _raw_astropy(
 
 
 def _mean_ours(missing: np.ndarray, variance: np.ndarray, kernel: np.ndarray) -> tuple:
-    return ndf.nanconvolve_variance(
+    return rdf.nanconvolve_variance(
         missing, variance, kernel, mode="constant", cval=np.nan
     )
 
@@ -163,7 +163,7 @@ def baseline_comparison(baseline: Path, size: int, repeats: int) -> list[dict]:
     results = []
     for name, kernel in KERNELS.items():
         for function, array in (("convolve", data), ("nanconvolve", missing)):
-            current_call = getattr(ndf, function)
+            current_call = getattr(rdf, function)
             previous_call = getattr(previous, function)
             np.testing.assert_array_equal(
                 current_call(array, kernel), previous_call(array, kernel)

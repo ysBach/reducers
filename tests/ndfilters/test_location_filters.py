@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from numpy.typing import NDArray
 from reducers.interpolate import fixpix
 from scipy import ndimage
@@ -142,13 +142,13 @@ def test_plain_and_nan_filters_match_references(
     shape, geometry = WINDOWS[window]
     values = _data(shape, dtype, seed=len(window))
     call = {**geometry, "mode": mode, "cval": 0.25}
-    actual = getattr(ndf, name)(values, **call, **kwargs)
+    actual = getattr(rdf, name)(values, **call, **kwargs)
     expected = ndimage.generic_filter(values, reducer, **call)
     assert actual.dtype == dtype
     np.testing.assert_allclose(actual, expected, **_tolerance(dtype))
     # Without NaN, the omitting variant sees the same samples.
     np.testing.assert_array_equal(
-        getattr(ndf, "nan" + name)(values, **call, **kwargs), actual
+        getattr(rdf, "nan" + name)(values, **call, **kwargs), actual
     )
 
 
@@ -184,12 +184,12 @@ def test_nan_and_infinity_policies(
         return reducer(kept)
 
     np.testing.assert_allclose(
-        getattr(ndf, name)(values, **call, **kwargs),
+        getattr(rdf, name)(values, **call, **kwargs),
         ndimage.generic_filter(values, plain, **call),
         **_tolerance(dtype),
     )
     for ignore_inf in (False, True):
-        actual = getattr(ndf, "nan" + name)(
+        actual = getattr(rdf, "nan" + name)(
             values, **call, **kwargs, ignore_inf=ignore_inf, min_count=min_count
         )
         expected = ndimage.generic_filter(
@@ -206,8 +206,8 @@ def test_zero_mad_returns_median_location_and_zero_scale(
     # Every size-5 window holds at most one outlier, so its MAD is zero.
     values = np.full(20, 2.5, dtype=dtype)
     values[[4, 12]] = [9.0, -40.0]
-    location = getattr(ndf, prefix + "biweight_location_filter")(values, 5)
-    scale = getattr(ndf, prefix + "biweight_scale_filter")(
+    location = getattr(rdf, prefix + "biweight_location_filter")(values, 5)
+    scale = getattr(rdf, prefix + "biweight_scale_filter")(
         values, 5, modify_sample_size=True
     )
     np.testing.assert_array_equal(location, np.full(20, 2.5, dtype=dtype))
@@ -235,7 +235,7 @@ def test_mode_estimators_have_literal_results(
     samples: list[float], estimator: str, expected: float
 ) -> None:
     # A full-length wrapped window centered at len // 2 holds every sample once.
-    actual = ndf.mode_filter(
+    actual = rdf.mode_filter(
         np.array(samples), len(samples), mode="wrap", mode_estimator=estimator
     )
     assert actual[len(samples) // 2] == expected
@@ -285,7 +285,7 @@ def test_sigma_clipped_mode_is_the_mode_of_retained_samples(
     values.flat[5::17] = np.nan
     values.flat[2::19] = -np.inf
     call = {**geometry, "mode": "mirror"}
-    actual = ndf.sigma_clipped_filter(
+    actual = rdf.sigma_clipped_filter(
         values,
         **call,
         sigma=1.5,
@@ -300,7 +300,7 @@ def test_sigma_clipped_mode_is_the_mode_of_retained_samples(
     )
     np.testing.assert_allclose(actual, expected, **_tolerance(dtype))
     if maxiters == 0:
-        unclipped = ndf.nanmode_filter(
+        unclipped = rdf.nanmode_filter(
             values, **call, mode_estimator=estimator, ignore_inf=True, min_count=2
         )
         np.testing.assert_array_equal(actual, unclipped)
@@ -309,27 +309,27 @@ def test_sigma_clipped_mode_is_the_mode_of_retained_samples(
 @pytest.mark.parametrize(
     ("function", "kwargs", "error"),
     [
-        (ndf.mode_filter, {"mode_estimator": "median"}, ValueError),
-        (ndf.mode_filter, {"mode_estimator": None}, ValueError),
-        (ndf.nanmode_filter, {"mode_estimator": "SEX"}, ValueError),
-        (ndf.nanmode_filter, {"ignore_inf": 1}, TypeError),
-        (ndf.nanmode_filter, {"min_count": 4}, ValueError),
-        (ndf.biweight_location_filter, {"c": 0.0}, ValueError),
-        (ndf.biweight_location_filter, {"c": -6.0}, ValueError),
-        (ndf.biweight_location_filter, {"c": np.inf}, ValueError),
-        (ndf.nanbiweight_location_filter, {"c": np.nan}, ValueError),
-        (ndf.nanbiweight_location_filter, {"c": True}, TypeError),
-        (ndf.biweight_scale_filter, {"c": "9"}, TypeError),
-        (ndf.biweight_scale_filter, {"modify_sample_size": 1}, TypeError),
-        (ndf.nanbiweight_scale_filter, {"modify_sample_size": None}, TypeError),
-        (ndf.nanbiweight_scale_filter, {"c": -1.0}, ValueError),
-        (ndf.nanbiweight_scale_filter, {"min_count": 0}, ValueError),
+        (rdf.mode_filter, {"mode_estimator": "median"}, ValueError),
+        (rdf.mode_filter, {"mode_estimator": None}, ValueError),
+        (rdf.nanmode_filter, {"mode_estimator": "SEX"}, ValueError),
+        (rdf.nanmode_filter, {"ignore_inf": 1}, TypeError),
+        (rdf.nanmode_filter, {"min_count": 4}, ValueError),
+        (rdf.biweight_location_filter, {"c": 0.0}, ValueError),
+        (rdf.biweight_location_filter, {"c": -6.0}, ValueError),
+        (rdf.biweight_location_filter, {"c": np.inf}, ValueError),
+        (rdf.nanbiweight_location_filter, {"c": np.nan}, ValueError),
+        (rdf.nanbiweight_location_filter, {"c": True}, TypeError),
+        (rdf.biweight_scale_filter, {"c": "9"}, TypeError),
+        (rdf.biweight_scale_filter, {"modify_sample_size": 1}, TypeError),
+        (rdf.nanbiweight_scale_filter, {"modify_sample_size": None}, TypeError),
+        (rdf.nanbiweight_scale_filter, {"c": -1.0}, ValueError),
+        (rdf.nanbiweight_scale_filter, {"min_count": 0}, ValueError),
         (
-            ndf.sigma_clipped_filter,
+            rdf.sigma_clipped_filter,
             {"statistic": "mode", "mode_estimator": "mean"},
             ValueError,
         ),
-        (ndf.sigma_clipped_filter, {"statistic": "modes"}, ValueError),
+        (rdf.sigma_clipped_filter, {"statistic": "modes"}, ValueError),
     ],
 )
 def test_invalid_estimator_options_are_rejected(
@@ -341,7 +341,7 @@ def test_invalid_estimator_options_are_rejected(
 
 @pytest.mark.parametrize(
     "function",
-    [ndf.nanmode_filter, ndf.nanbiweight_location_filter, ndf.nanbiweight_scale_filter],
+    [rdf.nanmode_filter, rdf.nanbiweight_location_filter, rdf.nanbiweight_scale_filter],
 )
 def test_nan_estimators_reject_none_ignore_inf(function: Callable[..., Any]) -> None:
     with pytest.raises(TypeError, match="ignore_inf"):
@@ -374,7 +374,7 @@ def test_fixpix_mean_is_nancorrelate_of_masked_data(
         values, mask, method="mean", kernel=weights, mode=mode, origin=origin
     )
     masked = np.where(mask, np.nan, values).astype(dtype)
-    repaired = ndf.nancorrelate(masked, weights, mode=mode, cval=np.nan, origin=origin)
+    repaired = rdf.nancorrelate(masked, weights, mode=mode, cval=np.nan, origin=origin)
     np.testing.assert_array_equal(actual, np.where(mask, repaired, values))
     assert actual.dtype == dtype
     assert actual.flags.c_contiguous
@@ -393,7 +393,7 @@ def test_fixpix_mean_forwards_boundary_and_omission_options() -> None:
     options = {"mode": "constant", "cval": 0.5, "ignore_inf": True, "min_count": 6}
     weights = KERNELS["odd"]
     actual = fixpix(values, mask, method="mean", kernel=weights, **options)
-    expected = ndf.nancorrelate(np.where(mask, np.nan, values), weights, **options)
+    expected = rdf.nancorrelate(np.where(mask, np.nan, values), weights, **options)
     np.testing.assert_array_equal(actual, np.where(mask, expected, values))
 
 
@@ -416,9 +416,9 @@ def test_fixpix_mean_sparse_mask_matches_dense_nancorrelate_bitwise(
     mask = rng.random(values.shape) < 0.001
     mask[100:106, 50:58] = True  # a cluster whose members share windows
     mask[0, :] = mask[:, -1] = True  # edges exercise every boundary mode
-    weights = ndf.kernels.gaussian(1.5, ndim=2)
+    weights = rdf.kernels.gaussian(1.5, ndim=2)
     actual = fixpix(values, mask, kernel=weights, **options)
-    dense = ndf.nancorrelate(
+    dense = rdf.nancorrelate(
         np.where(mask, np.nan, values).astype(dtype),
         weights,
         **{"cval": np.nan, **options},
@@ -438,7 +438,7 @@ def test_fixpix_mean_without_kernel_is_the_local_nanmean(
     values = np.random.default_rng(5).normal(size=(8, 9))
     mask = np.random.default_rng(6).random(values.shape) < 0.3
     actual = fixpix(values, mask, method="mean", mode="nearest", **window)
-    expected = ndf.nanmean_filter(
+    expected = rdf.nanmean_filter(
         np.where(mask, np.nan, values), mode="nearest", **window
     )
     np.testing.assert_allclose(actual, np.where(mask, expected, values), rtol=1e-13)
@@ -515,14 +515,14 @@ def test_pearson_factor_sets_the_mode_formula() -> None:
 
     def mode(**options: Any) -> float:
         return float(
-            ndf.mode_filter(samples, len(samples), mode="wrap", **options)[center]
+            rdf.mode_filter(samples, len(samples), mode="wrap", **options)[center]
         )
 
     assert mode() == 2.6875
     assert mode(pearson=3.5) == 2.8125
     assert mode(mode_estimator="mmm") == 2.75
     assert mode(mode_estimator="mmm", pearson=1) == 2.5
-    clipped = ndf.sigma_clipped_filter(
+    clipped = rdf.sigma_clipped_filter(
         samples, 4, mode="wrap", maxiters=0, statistic="mode", pearson=3.5
     )
     assert clipped[center] == 2.8125
@@ -531,6 +531,6 @@ def test_pearson_factor_sets_the_mode_formula() -> None:
 @pytest.mark.parametrize("pearson", [0.5, np.nan, True, "3"])
 def test_pearson_factor_is_validated(pearson: object) -> None:
     with pytest.raises((TypeError, ValueError)):
-        ndf.nanmode_filter(np.arange(5.0), pearson=pearson)
+        rdf.nanmode_filter(np.arange(5.0), pearson=pearson)
     with pytest.raises((TypeError, ValueError)):
-        ndf.sigma_clipped_filter(np.arange(5.0), statistic="mode", pearson=pearson)
+        rdf.sigma_clipped_filter(np.arange(5.0), statistic="mode", pearson=pearson)

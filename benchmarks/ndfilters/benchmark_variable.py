@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from numpy.typing import NDArray
 
 # SciPy-style boundary names mapped to the equivalent ``np.pad`` modes.
@@ -145,7 +145,7 @@ def benchmark(repeats: int) -> dict:
         omit = missing > 0
 
         def native(data=data, radius=radius, omit=omit):
-            function = ndf.nanvariable_mean_filter if omit else ndf.variable_mean_filter
+            function = rdf.nanvariable_mean_filter if omit else rdf.variable_mean_filter
             return function(data, radius=radius)
 
         def reference(data=data, radius=radius, omit=omit):

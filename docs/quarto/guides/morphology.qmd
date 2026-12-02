@@ -3,11 +3,11 @@ title: "Edges and morphology"
 ---
 
 ```python
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
-edges = ndf.sobel(image, axis=-1)  # d/d(axis -1), smoothed along other axes
-curvature = ndf.laplace(image)
-background_removed = ndf.white_tophat(image, footprint=ndf.kernels.tophat(5, ndim=2))
+edges = rdf.sobel(image, axis=-1)  # d/d(axis -1), smoothed along other axes
+curvature = rdf.laplace(image)
+background_removed = rdf.white_tophat(image, footprint=rdf.kernels.tophat(5, ndim=2))
 ```
 
 ## Derivative operators

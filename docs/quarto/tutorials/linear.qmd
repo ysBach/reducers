@@ -9,18 +9,18 @@ it. The array of weights is the kernel.
 
 `convolve` computes this weighted sum. The figure applies it to a crop of the test
 image, with two kernels drawn enlarged in the insets (brightness = weight). Both kernels
-sum to 1, so each output is a weighted mean of its window. `ndf.kernels.box` with
+sum to 1, so each output is a weighted mean of its window. `rdf.kernels.box` with
 `size=7` gives the same weight to all 49 pixels of a 7 x 7 window. So each cosmic ray (a
 spike from a particle hit, arrows) spreads into a box: the 1-pixel hit becomes a 7 x 7
 square, and the 4-pixel streak becomes a rectangle 10 pixels wide and 7 tall.
-`ndf.kernels.gaussian` lowers the weight with distance (standard deviation `sigma=2`
+`rdf.kernels.gaussian` lowers the weight with distance (standard deviation `sigma=2`
 pixels), so the 1-pixel hit becomes a round blur. The right panel plots image row 106
 (dashed line) through the upper star. Its peak stays higher with the Gaussian kernel,
 because that kernel puts more weight near the center, where the star is bright.
 
 Window geometry, boundary modes, and the NaN policy follow
 [Windows, edges, and missing data](windows.qmd). Code snippets assume
-`import numpy as np` and `import reducers.ndfilters as ndf`.
+`import numpy as np` and `import reducers.ndfilters as rdf`.
 
 ## Convolve and correlate
 
@@ -49,34 +49,34 @@ $$\mathrm{correlate}_i = \sum_{k=0}^{m-1} w_k x_{i+k-c}, \qquad \mathrm{convolve
 ```python
 x = np.eye(7)[3]  # zeros with a single 1 at index 3
 w = np.array([1.0, 2.0, 3.0])
-ndf.correlate(x, weights=w)  # [0. 0. 3. 2. 1. 0. 0.]
-ndf.convolve(x, weights=w)  # [0. 0. 1. 2. 3. 0. 0.]
-ndf.correlate(x, weights=w, origin=1)  # [0. 0. 0. 3. 2. 1. 0.]
-ndf.convolve(x, weights=w, origin=1)  # [0. 1. 2. 3. 0. 0. 0.]
-ndf.convolve(x, weights=np.array([1.0, 2.0, 3.0, 4.0]))  # [0. 1. 2. 3. 4. 0. 0.], c = 2
-g = ndf.kernels.gaussian(sigma=2.0, ndim=1)  # symmetric, radius 4 * sigma: 17 weights
+rdf.correlate(x, weights=w)  # [0. 0. 3. 2. 1. 0. 0.]
+rdf.convolve(x, weights=w)  # [0. 0. 1. 2. 3. 0. 0.]
+rdf.correlate(x, weights=w, origin=1)  # [0. 0. 0. 3. 2. 1. 0.]
+rdf.convolve(x, weights=w, origin=1)  # [0. 1. 2. 3. 0. 0. 0.]
+rdf.convolve(x, weights=np.array([1.0, 2.0, 3.0, 4.0]))  # [0. 1. 2. 3. 4. 0. 0.], c = 2
+g = rdf.kernels.gaussian(sigma=2.0, ndim=1)  # symmetric, radius 4 * sigma: 17 weights
 y = np.random.default_rng(0).normal(size=100)
-np.array_equal(ndf.convolve(y, weights=g), ndf.correlate(y, weights=g))  # True
+np.array_equal(rdf.convolve(y, weights=g), rdf.correlate(y, weights=g))  # True
 ```
 
 ## Kernel factories
 
-![Images of the ndf.kernels kernels with their arguments, and the weight of each pixel of the round kernels against its distance from the kernel center.](../images/linear/kernels.png)
+![Images of the rdf.kernels kernels with their arguments, and the weight of each pixel of the round kernels against its distance from the kernel center.](../images/linear/kernels.png)
 
-Top row: the kernels that the `ndf.kernels` factories (functions that build kernel
+Top row: the kernels that the `rdf.kernels` factories (functions that build kernel
 arrays) return with `normalize=False`, so the weights are not divided by their sum. By
 default (`normalize=True`), the factories divide them. The titles give the arguments,
 with lengths in pixels. The last kernel passes `rotation`, the matrix `R` of the snippet
 below with theta = 30 degrees: its long axis turns 30 degrees counterclockwise from the
 x axis (y up). `sigma` is the Gaussian standard deviation. For distance $d$ from the
-kernel center, `ndf.kernels.moffat` is
-$(1 + d^2/\alpha^2)^{-\beta}$ and `ndf.kernels.student_t` in 2-D is
+kernel center, `rdf.kernels.moffat` is
+$(1 + d^2/\alpha^2)^{-\beta}$ and `rdf.kernels.student_t` in 2-D is
 $(1 + d^2/(\mathrm{df} \cdot s^2))^{-(\mathrm{df}+2)/2}$, with $\alpha$ = `alpha`,
 $\beta$ = `beta`, $s$ = `scale`, and `df` the degrees of freedom. Far from the center,
 both fall as a power of $d$, much slower than the Gaussian (bottom right). So the two
 kernels need an explicit `radius` to end them. Bottom: the weight of each pixel of the
 five round kernels (all but `box` and the rotated Gaussian) against $d$.
-`ndf.kernels.tophat` (a disk) and `ndf.kernels.ring` (an annulus) weight a pixel by the
+`rdf.kernels.tophat` (a disk) and `rdf.kernels.ring` (an annulus) weight a pixel by the
 fraction of its `oversample` x `oversample` subpixel centers inside the shape (here
 `oversample=5`). So pixels on the edge get weights between 0 and 1.
 
@@ -86,8 +86,8 @@ fraction of its `oversample` x `oversample` subpixel centers inside the shape (h
 theta = 0.37
 R = np.array([[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]])
 # radius per array axis = ceil(4 x standard deviation along it) = (4, 5) for (y, x)
-ndf.kernels.gaussian(sigma=(0.7, 1.3), rotation=R).shape  # (9, 11)
-exponential = ndf.kernels.sample(
+rdf.kernels.gaussian(sigma=(0.7, 1.3), rotation=R).shape  # (9, 11)
+exponential = rdf.kernels.sample(
     lambda y, x: np.exp(-np.hypot(y, x) / 2.0), radius=6, ndim=2
 )
 exponential.shape  # (13, 13): any function of the pixel offsets
@@ -98,7 +98,7 @@ exponential.shape  # (13, 13): any function of the pixel offsets
 ![convolve and nanconvolve across the NaN bad column, and the weight on retained pixels along one row.](../images/linear/missing_image.png)
 
 The figure smooths the crop around the bad column (a column of NaN pixels) with the
-kernel `ndf.kernels.gaussian(sigma=1.5, ndim=2)` (radius 4 x `sigma` = 6, so 13 x 13
+kernel `rdf.kernels.gaussian(sigma=1.5, ndim=2)` (radius 4 x `sigma` = 6, so 13 x 13
 pixels). `convolve` returns NaN wherever a nonzero weight meets a NaN. So the 1-pixel
 bad column becomes a 13-column NaN band, and the isolated NaN pixel (arrow) adds a
 13 x 13 NaN block at the top. `nanconvolve` omits the NaN samples and divides by the
@@ -115,14 +115,14 @@ because the center column of weights (0.27 of the total) falls on NaN.
 ```python
 x = np.array([1.0, np.nan, 5.0])
 w = np.array([1.0, 2.0, 1.0])
-ndf.convolve(x, weights=w)  # [nan nan nan]
-ndf.nanconvolve(x, weights=w)  # [1. 3. 5.]  center: (1 + 5) / (1 + 1)
+rdf.convolve(x, weights=w)  # [nan nan nan]
+rdf.nanconvolve(x, weights=w)  # [1. 3. 5.]  center: (1 + 5) / (1 + 1)
 # every window has only 2 retained samples, fewer than min_count=3
-ndf.nanconvolve(x, weights=w, min_count=3)  # [nan nan nan]
+rdf.nanconvolve(x, weights=w, min_count=3)  # [nan nan nan]
 # the NaN meets weight 0, so it does not enter output 1
-ndf.convolve(x, weights=np.array([1.0, 0.0, 1.0]))  # [nan  6. nan]
-ndf.convolve(np.array([1.0, 2.0, 3.0]), weights=np.ones(3))[1]  # 6.0, a sum
-ndf.nanconvolve(np.array([1.0, 2.0, 3.0]), weights=np.ones(3))[1]  # 2.0, a mean
+rdf.convolve(x, weights=np.array([1.0, 0.0, 1.0]))  # [nan  6. nan]
+rdf.convolve(np.array([1.0, 2.0, 3.0]), weights=np.ones(3))[1]  # 6.0, a sum
+rdf.nanconvolve(np.array([1.0, 2.0, 3.0]), weights=np.ones(3))[1]  # 2.0, a mean
 ```
 
 ## Gaussian filters and edge operators
@@ -145,12 +145,12 @@ shows the noise.
 
 ```python
 # The kernel ends at truncate * sigma = 4 * 2 = 8 pixels, so these miss 0 and 1.
-ndf.gaussian_filter(np.ones(41), sigma=2.0, order=2)[20]  # -8.67e-05, not 0
+rdf.gaussian_filter(np.ones(41), sigma=2.0, order=2)[20]  # -8.67e-05, not 0
 ramp = np.arange(41.0)  # slope 1
-ndf.gaussian_filter(ramp, sigma=2.0, order=1)[20]  # 0.99965, not 1
-ndf.sobel(ramp)[20]  # 2.0: [-1, 0, 1] is not divided by 2
+rdf.gaussian_filter(ramp, sigma=2.0, order=1)[20]  # 0.99965, not 1
+rdf.sobel(ramp)[20]  # 2.0: [-1, 0, 1] is not divided by 2
 # output 2 skips the NaN, because the center weight of [-1, 0, 1] is 0
-ndf.sobel(np.array([0.0, 1.0, np.nan, 3.0, 4.0]))  # [ 1. nan  2. nan  1.]
+rdf.sobel(np.array([0.0, 1.0, np.nan, 3.0, 4.0]))  # [ 1. nan  2. nan  1.]
 ```
 
 ## Savitzky-Golay filters
@@ -177,11 +177,11 @@ output 60 holds samples 53-67 (gray band). The cubic fitted to them has $P(0) = 
 line = np.arange(9.0) ** 2  # 0, 1, 4, ..., 64
 line[4] = np.nan
 # mode="interp" (default) keeps each window inside the array, so all hold index 4
-ndf.savgol_filter(line, window_length=5, polyorder=2)  # all NaN
+rdf.savgol_filter(line, window_length=5, polyorder=2)  # all NaN
 # exact for a quadratic, with or without the gap (round(12) hides rounding error)
-ndf.nansavgol_filter(line, window_length=5, polyorder=2).round(12)
+rdf.nansavgol_filter(line, window_length=5, polyorder=2).round(12)
 # [ 0.  1.  4.  9. 16. 25. 36. 49. 64.]
-slope = ndf.nansavgol_filter(line, window_length=5, polyorder=2, deriv=1)
+slope = rdf.nansavgol_filter(line, window_length=5, polyorder=2, deriv=1)
 slope.round(12)  # [ 0.  2.  4.  6.  8. 10. 12. 14. 16.]
 ```
 
@@ -215,12 +215,12 @@ column is filled.
 
 ```python
 row = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-ndf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
+rdf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
 # [1.  2.  3.  3.8 5. ]  3.8 = (2 + 3 + 4 + 5 + 5) / 5 with the padded 5
-ndf.variable_mean_filter(row, size=np.array([1, 2, 3, 4, 5]), mode="nearest")
+rdf.variable_mean_filter(row, size=np.array([1, 2, 3, 4, 5]), mode="nearest")
 # [1.  1.5 3.  3.5 4.4]
 x = np.array([1.0, np.nan, 3.0, 4.0, 5.0])
-ndf.nanvariable_mean_filter(x, radius=np.array([0, 0, 1, 2, 0]), min_count=2)
+rdf.nanvariable_mean_filter(x, radius=np.array([0, 0, 1, 2, 0]), min_count=2)
 # [ nan  nan 3.5  4.25  nan]
 ```
 

@@ -15,11 +15,11 @@ need NumPy and the `reducers.ndfilters` module.
 
 ```python
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 line = np.array([1.0, np.nan, 5.0])
-plain = ndf.median_filter(line, size=3)
-omitted = ndf.nanmedian_filter(line, size=3)
+plain = rdf.median_filter(line, size=3)
+omitted = rdf.nanmedian_filter(line, size=3)
 
 assert np.isnan(plain).all()
 np.testing.assert_array_equal(omitted, [1.0, 3.0, 5.0])
@@ -38,7 +38,7 @@ is `[1, 1, NaN]`, with median `1`. `min_count` sets how many retained samples a
 window needs. Every window here retains only two:
 
 ```python
-strict = ndf.nanmedian_filter(line, size=3, min_count=3)
+strict = rdf.nanmedian_filter(line, size=3, min_count=3)
 assert np.isnan(strict).all()
 ```
 
@@ -50,8 +50,8 @@ bad pixels to NaN yourself.
 
 ```python
 finite = np.array([1.0, 2.0, 9.0])
-reflected = ndf.median_filter(finite, size=3, mode="reflect")
-padded = ndf.median_filter(finite, size=3, mode="constant", cval=0.0)
+reflected = rdf.median_filter(finite, size=3, mode="reflect")
+padded = rdf.median_filter(finite, size=3, mode="constant", cval=0.0)
 
 np.testing.assert_array_equal(reflected, [1.0, 2.0, 9.0])
 np.testing.assert_array_equal(padded, [1.0, 2.0, 2.0])
@@ -64,8 +64,8 @@ At the right edge, `mode="reflect"` gives the window `[2, 9, 9]`, with median
 ## 4. Select a statistic
 
 ```python
-local_mean = ndf.mean_filter(finite, size=3)
-local_median = ndf.median_filter(finite, size=3)
+local_mean = rdf.mean_filter(finite, size=3)
+local_median = rdf.median_filter(finite, size=3)
 
 assert local_mean[1] == 4.0
 assert local_median[1] == 2.0

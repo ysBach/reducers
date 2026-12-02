@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 from benchmarks.ndfilters._common import make_input
 
@@ -26,7 +26,7 @@ def main() -> None:
             values = make_input((256, 256), dtype)
             if policy == "nan":
                 values[::11, ::13] = np.nan
-            function = ndf.median_filter if policy == "plain" else ndf.nanmedian_filter
+            function = rdf.median_filter if policy == "plain" else rdf.nanmedian_filter
             function(values, 5)
             samples = []
             for _ in range(arguments.repeats):

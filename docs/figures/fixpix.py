@@ -12,7 +12,7 @@ import logging
 import _style
 import matplotlib.pyplot as plt
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from matplotlib.colors import ListedColormap
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Patch, Rectangle
@@ -152,7 +152,7 @@ def draw_cells(
 def overview() -> None:
     """Show the test image, its mask, three repairs, and their errors."""
     image = _style.demo_image()
-    kernel = ndf.kernels.gaussian(GAUSS_SIGMA, ndim=2)
+    kernel = rdf.kernels.gaussian(GAUSS_SIGMA, ndim=2)
     logger.info("Gaussian kernel shape %s", kernel.shape)
     # (panel title, legend label, line color, repaired image)
     repairs = (

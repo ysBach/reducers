@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from reducers.interpolate import fixpix
 
 from benchmarks.ndfilters._common import load_baseline
@@ -30,7 +30,7 @@ def median_reference(array: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """Build replacement estimates by filtering the entire masked image."""
     work = array.copy()
     work[mask] = np.nan
-    filtered = ndf.nanmedian_filter(work, size=3)
+    filtered = rdf.nanmedian_filter(work, size=3)
     output = array.copy()
     output[mask] = filtered[mask]
     return output

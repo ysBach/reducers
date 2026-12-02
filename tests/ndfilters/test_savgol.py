@@ -6,7 +6,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from scipy import ndimage
 from scipy.signal import savgol_filter as scipy_savgol
 
@@ -36,10 +36,10 @@ def test_complete_1d_data_matches_scipy_for_every_derivative(
             expected = scipy_savgol(
                 line, window, polyorder, deriv, 0.7, mode=mode, cval=1.5
             )
-            actual = ndf.savgol_filter(
+            actual = rdf.savgol_filter(
                 line, window, polyorder, deriv, 0.7, mode=mode, cval=1.5
             )
-            masked = ndf.nansavgol_filter(
+            masked = rdf.nansavgol_filter(
                 line, window, polyorder, deriv, 0.7, mode=mode, cval=1.5
             )
             assert_close(actual, expected)
@@ -49,7 +49,7 @@ def test_complete_1d_data_matches_scipy_for_every_derivative(
 @pytest.mark.parametrize("mode", ["interp", "mirror"])
 def test_per_axis_basis_equals_scipy_applied_axis_by_axis(mode: str) -> None:
     image = np.random.default_rng(1).normal(size=(13, 16))
-    actual = ndf.savgol_filter(
+    actual = rdf.savgol_filter(
         image,
         (7, 5),
         (3, 2),
@@ -65,7 +65,7 @@ def test_per_axis_basis_equals_scipy_applied_axis_by_axis(mode: str) -> None:
 
 def test_selected_axis_matches_scipy_default_mode() -> None:
     cube = np.random.default_rng(2).normal(size=(3, 4, 15))
-    actual = ndf.savgol_filter(cube, 9, 3, 1, axes=(-1,))
+    actual = rdf.savgol_filter(cube, 9, 3, 1, axes=(-1,))
     assert_close(actual, scipy_savgol(cube, 9, 3, 1, axis=-1))
 
 
@@ -86,7 +86,7 @@ def test_complete_total_degree_matches_bruteforce(
 ) -> None:
     data = np.random.default_rng(3).normal(size=shape)
     delta = tuple(0.5 + axis for axis in range(len(shape)))
-    actual = ndf.savgol_filter(data, window, 2, deriv, delta, mode=modes, cval=0.25)
+    actual = rdf.savgol_filter(data, window, 2, deriv, delta, mode=modes, cval=0.25)
     expected = savgol_reference(data, window, "total", 2, deriv, delta, modes, 0.25)
     assert_close(actual, expected, 1e-10)
 
@@ -109,7 +109,7 @@ def test_masked_2d_matches_bruteforce(
     weights = rng.uniform(0.2, 2.0, size=(5, 5))
     weights[0, 4] = 0.0
     for deriv in [(0, 0), (1, 0), (1, 1)]:
-        actual = ndf.nansavgol_filter(
+        actual = rdf.nansavgol_filter(
             data,
             5,
             2,
@@ -132,7 +132,7 @@ def test_masked_2d_matches_bruteforce(
             min_count=6 if basis == "total" else 9,
             weights=weights,
         )
-        propagated = ndf.savgol_filter(
+        propagated = rdf.savgol_filter(
             data,
             5,
             2,
@@ -152,7 +152,7 @@ def test_masked_3d_matches_bruteforce() -> None:
     rng = np.random.default_rng(5)
     data = rng.normal(size=(6, 7, 8))
     data[rng.random(data.shape) < 0.2] = np.nan
-    actual = ndf.nansavgol_filter(data, (3, 5, 5), 2, (0, 0, 1), min_count=12)
+    actual = rdf.nansavgol_filter(data, (3, 5, 5), 2, (0, 0, 1), min_count=12)
     expected = savgol_reference(
         data,
         (3, 5, 5),
@@ -181,7 +181,7 @@ def test_masked_fit_reproduces_cubic_surfaces_and_derivatives(dtype: type) -> No
     data[np.random.default_rng(6).random(data.shape) < 0.3] = np.nan
     rtol = 1e-9 if dtype == np.float64 else 2e-4
     for deriv, expected in derivatives.items():
-        actual = ndf.nansavgol_filter(data, 7, 3, deriv, delta=1 / 7)
+        actual = rdf.nansavgol_filter(data, 7, 3, deriv, delta=1 / 7)
         assert actual.dtype == dtype
         finite = np.isfinite(actual)
         assert finite.mean() > 0.9
@@ -192,52 +192,52 @@ def test_too_few_or_degenerate_samples_give_nan() -> None:
     line = np.arange(9.0) ** 2
     line[3:6] = np.nan
     # Window 5 around index 4 keeps two samples: fewer than three terms.
-    result = ndf.nansavgol_filter(line, 5, 2, mode="mirror")
+    result = rdf.nansavgol_filter(line, 5, 2, mode="mirror")
     assert np.isnan(result[4]) and np.isfinite(result[[0, 1, 7, 8]]).all()
-    assert np.isnan(ndf.nansavgol_filter(line, 5, 1, mode="mirror", min_count=3)[4])
-    assert np.isfinite(ndf.nansavgol_filter(line, 5, 1, mode="mirror")[4])
+    assert np.isnan(rdf.nansavgol_filter(line, 5, 1, mode="mirror", min_count=3)[4])
+    assert np.isfinite(rdf.nansavgol_filter(line, 5, 1, mode="mirror")[4])
 
     image = np.full((5, 5), np.nan)
     image[2] = np.arange(5.0)
     # All retained samples lie on one row: the y slope is undetermined.
-    collinear = ndf.nansavgol_filter(image, 3, 1, mode="constant", cval=np.nan)
+    collinear = rdf.nansavgol_filter(image, 3, 1, mode="constant", cval=np.nan)
     assert np.isnan(collinear).all()
     image[1, 2] = 0.0
-    determined = ndf.nansavgol_filter(image, 3, 1, mode="constant", cval=np.nan)
+    determined = rdf.nansavgol_filter(image, 3, 1, mode="constant", cval=np.nan)
     assert determined[2, 2] == pytest.approx(2.0)
 
 
 def test_nan_propagates_through_the_window_footprint() -> None:
     image = np.random.default_rng(7).normal(size=(9, 9))
     image[4, 5] = np.nan
-    result = ndf.savgol_filter(image, (3, 5), 2, mode="mirror")
+    result = rdf.savgol_filter(image, (3, 5), 2, mode="mirror")
     footprint = np.zeros_like(image, dtype=bool)
     footprint[3:6, 3:8] = True
     np.testing.assert_array_equal(np.isnan(result), footprint)
-    assert np.isfinite(ndf.nansavgol_filter(image, (3, 5), 2, mode="mirror")).all()
+    assert np.isfinite(rdf.nansavgol_filter(image, (3, 5), 2, mode="mirror")).all()
 
 
 def test_mask_and_infinity_omission_match_nan_input() -> None:
     rng = np.random.default_rng(8)
     image = rng.normal(size=(8, 9))
     mask = rng.random(image.shape) < 0.2
-    expected = ndf.nansavgol_filter(np.where(mask, np.nan, image), 5, 2)
+    expected = rdf.nansavgol_filter(np.where(mask, np.nan, image), 5, 2)
     np.testing.assert_array_equal(
-        ndf.nansavgol_filter(image, 5, 2, mask=mask), expected
+        rdf.nansavgol_filter(image, 5, 2, mask=mask), expected
     )
     infinite = np.where(mask, np.inf, image)
     np.testing.assert_array_equal(
-        ndf.nansavgol_filter(infinite, 5, 2, ignore_inf=True), expected
+        rdf.nansavgol_filter(infinite, 5, 2, ignore_inf=True), expected
     )
-    assert np.isinf(ndf.nansavgol_filter(infinite, 5, 0)).any()
+    assert np.isinf(rdf.nansavgol_filter(infinite, 5, 0)).any()
 
 
 def test_weights_follow_the_order_of_axes() -> None:
     rng = np.random.default_rng(9)
     image = rng.normal(size=(9, 10))
     weights = rng.uniform(0.5, 1.5, size=(5, 3))
-    swapped = ndf.savgol_filter(image, (5, 3), 1, axes=(1, 0), weights=weights)
-    ordered = ndf.savgol_filter(image, (3, 5), 1, axes=(0, 1), weights=weights.T)
+    swapped = rdf.savgol_filter(image, (5, 3), 1, axes=(1, 0), weights=weights)
+    ordered = rdf.savgol_filter(image, (3, 5), 1, axes=(0, 1), weights=weights.T)
     np.testing.assert_array_equal(swapped, ordered)
 
 
@@ -253,22 +253,22 @@ def test_large_common_offset_cancels_exactly(dtype: type, mode: str) -> None:
     holes = np.zeros(15, dtype=bool)
     holes[[3, 9]] = True
     for deriv in (1, 2):
-        lifted = ndf.savgol_filter(offset + steps, 5, 2, deriv, mode=mode, cval=offset)
-        plain = ndf.savgol_filter(steps, 5, 2, deriv, mode=mode, cval=0.0)
+        lifted = rdf.savgol_filter(offset + steps, 5, 2, deriv, mode=mode, cval=offset)
+        plain = rdf.savgol_filter(steps, 5, 2, deriv, mode=mode, cval=0.0)
         np.testing.assert_array_equal(lifted, plain)
         np.testing.assert_array_equal(
-            ndf.savgol_filter(constant, 5, 2, deriv, mode=mode, cval=offset), 0.0
+            rdf.savgol_filter(constant, 5, 2, deriv, mode=mode, cval=offset), 0.0
         )
-        lifted = ndf.nansavgol_filter(
+        lifted = rdf.nansavgol_filter(
             offset + steps, 5, 2, deriv, mode=mode, cval=offset, mask=holes
         )
-        plain = ndf.nansavgol_filter(
+        plain = rdf.nansavgol_filter(
             steps, 5, 2, deriv, mode=mode, cval=0.0, mask=holes
         )
         assert np.isfinite(plain).all()
         np.testing.assert_array_equal(lifted, plain)
     np.testing.assert_array_equal(
-        ndf.savgol_filter(constant, 5, 2, mode=mode, cval=offset), constant
+        rdf.savgol_filter(constant, 5, 2, mode=mode, cval=offset), constant
     )
 
 
@@ -288,11 +288,11 @@ def test_large_common_offset_cancels_in_weighted_2d_fits(
         "weights": rng.uniform(0.5, 2.0, size=(5, 3)),
         "mode": ("interp", "mirror"),
     }
-    lifted = ndf.nansavgol_filter(offset + steps, mask=holes, **options)
-    plain = ndf.nansavgol_filter(steps, mask=holes, **options)
+    lifted = rdf.nansavgol_filter(offset + steps, mask=holes, **options)
+    plain = rdf.nansavgol_filter(steps, mask=holes, **options)
     assert holes.any() and np.isfinite(plain).all()
     np.testing.assert_array_equal(lifted, plain)
-    flat = ndf.nansavgol_filter(np.full(steps.shape, offset), mask=holes, **options)
+    flat = rdf.nansavgol_filter(np.full(steps.shape, offset), mask=holes, **options)
     np.testing.assert_array_equal(flat, 0.0)
 
 
@@ -309,7 +309,7 @@ def test_fitted_value_rounding_is_bounded_with_the_largest_coefficient_sample() 
 
     impulse = np.zeros(9)
     impulse[4] = 1.0
-    response = ndf.savgol_filter(impulse, 5, 4)
+    response = rdf.savgol_filter(impulse, 5, 4)
     taps = (0, 1, 3, 4)
     coefficients = [Fraction(response[6 - tap]) for tap in taps]
     # Shift and product: gamma(2). Compensated sum of 5 terms: u for the sum
@@ -317,7 +317,7 @@ def test_fitted_value_rounding_is_bounded_with_the_largest_coefficient_sample() 
     factor = gamma(2) + (1 + gamma(2)) * (u + (1 + u) * gamma(5) ** 2)
     data = np.random.default_rng(14).normal(size=60)
     data[[6, 17, 28, 39, 50]] = [1e12, -1e12, 3e15, -3e15, 1e14]
-    result = ndf.savgol_filter(data, 5, 4)
+    result = rdf.savgol_filter(data, 5, 4)
     for index in range(2, 58):
         window = [Fraction(value) for value in data[index - 2 : index + 3]]
         terms = [
@@ -342,7 +342,7 @@ def test_fitted_value_of_an_offset_quadratic_is_exact(omit: bool) -> None:
     holes[[7, 26]] = omit
 
     def fit(values: np.ndarray) -> np.ndarray:
-        return ndf.nansavgol_filter(values, 5, 2, mask=holes)
+        return rdf.nansavgol_filter(values, 5, 2, mask=holes)
 
     plain = fit(quadratic)
     assert np.max(np.abs(plain - quadratic) + np.spacing(np.abs(plain))) < 1.0
@@ -371,8 +371,8 @@ def test_infinite_samples_follow_the_sign_of_their_coefficient() -> None:
     finite = expected == 0.0
     assert np.isnan(expected).any() and np.isinf(expected).any()
     for result in (
-        ndf.savgol_filter(data, 5, 2, mode="nearest"),
-        ndf.nansavgol_filter(data, 5, 2, mode="nearest"),
+        rdf.savgol_filter(data, 5, 2, mode="nearest"),
+        rdf.nansavgol_filter(data, 5, 2, mode="nearest"),
     ):
         np.testing.assert_array_equal(result[~finite], expected[~finite])
         assert np.isfinite(result[finite]).all()
@@ -399,16 +399,16 @@ def test_infinite_samples_follow_the_sign_of_their_coefficient() -> None:
 )
 def test_invalid_arguments_are_rejected(kwargs: dict[str, object], error: type) -> None:
     with pytest.raises(error):
-        ndf.nansavgol_filter(np.ones(9), **kwargs)
+        rdf.nansavgol_filter(np.ones(9), **kwargs)
 
 
 def test_empty_and_noncontiguous_inputs() -> None:
-    empty = ndf.savgol_filter(np.empty((0, 5), dtype=np.float32), 3, 1)
+    empty = rdf.savgol_filter(np.empty((0, 5), dtype=np.float32), 3, 1)
     assert empty.shape == (0, 5) and empty.dtype == np.float32
     image = np.random.default_rng(10).normal(size=(12, 14))
     view = image[::2, ::-1]
     np.testing.assert_array_equal(
-        ndf.savgol_filter(view, 3, 1), ndf.savgol_filter(view.copy(), 3, 1)
+        rdf.savgol_filter(view, 3, 1), rdf.savgol_filter(view.copy(), 3, 1)
     )
 
 
@@ -418,7 +418,7 @@ def test_sparse_windows_match_bruteforce_rank_decisions(basis: str, terms: int) 
     data = rng.normal(size=(16, 16))
     data[rng.random(data.shape) < 0.7] = np.nan
     degree = 2 if basis == "total" else (2, 2)
-    actual = ndf.nansavgol_filter(
+    actual = rdf.nansavgol_filter(
         data, 5, 2, basis=basis, mode="constant", cval=np.nan, min_count=1
     )
     expected = savgol_reference(

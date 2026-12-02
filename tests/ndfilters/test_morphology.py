@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from numpy.typing import NDArray
 from scipy import ndimage
 
@@ -17,14 +17,14 @@ CVAL = -0.75
 
 # reducers.ndfilters function and its SciPy equivalent; erosion is min_filter.
 OPERATIONS: list[tuple[Callable[..., NDArray[np.floating]], Callable[..., Any]]] = [
-    (ndf.min_filter, ndimage.grey_erosion),
-    (ndf.grey_dilation, ndimage.grey_dilation),
-    (ndf.grey_opening, ndimage.grey_opening),
-    (ndf.grey_closing, ndimage.grey_closing),
-    (ndf.white_tophat, ndimage.white_tophat),
-    (ndf.black_tophat, ndimage.black_tophat),
-    (ndf.morphological_gradient, ndimage.morphological_gradient),
-    (ndf.morphological_laplace, ndimage.morphological_laplace),
+    (rdf.min_filter, ndimage.grey_erosion),
+    (rdf.grey_dilation, ndimage.grey_dilation),
+    (rdf.grey_opening, ndimage.grey_opening),
+    (rdf.grey_closing, ndimage.grey_closing),
+    (rdf.white_tophat, ndimage.white_tophat),
+    (rdf.black_tophat, ndimage.black_tophat),
+    (rdf.morphological_gradient, ndimage.morphological_gradient),
+    (rdf.morphological_laplace, ndimage.morphological_laplace),
 ]
 
 # Array shape and window: either an integer/tuple size or a footprint array.
@@ -86,7 +86,7 @@ def test_morphology_matches_scipy(
     actual = function(values, **kwargs)
     expected = reference(values, **kwargs)
     assert actual.dtype == dtype
-    if function is ndf.morphological_laplace:
+    if function is rdf.morphological_laplace:
         # SciPy forms (d + e) - x - x; reducers.ndfilters forms d + e - 2x.
         rtol = 1e-6 if dtype == np.float32 else 1e-14
         np.testing.assert_allclose(actual, expected, rtol=rtol, atol=rtol)
@@ -124,14 +124,14 @@ def test_nan_propagates_through_each_stage(
     opened = _any_nan(eroded, True, **kwargs)
     closed = _any_nan(dilated, False, **kwargs)
     expected = {
-        ndf.min_filter: eroded,
-        ndf.grey_dilation: dilated,
-        ndf.grey_opening: opened,
-        ndf.grey_closing: closed,
-        ndf.white_tophat: opened | nan,
-        ndf.black_tophat: closed | nan,
-        ndf.morphological_gradient: dilated | eroded,
-        ndf.morphological_laplace: dilated | eroded | nan,
+        rdf.min_filter: eroded,
+        rdf.grey_dilation: dilated,
+        rdf.grey_opening: opened,
+        rdf.grey_closing: closed,
+        rdf.white_tophat: opened | nan,
+        rdf.black_tophat: closed | nan,
+        rdf.morphological_gradient: dilated | eroded,
+        rdf.morphological_laplace: dilated | eroded | nan,
     }
     for function, mask in expected.items():
         np.testing.assert_array_equal(

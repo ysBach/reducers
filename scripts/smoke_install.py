@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import reducers
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from reducers import _core
 from reducers.background import mesh_background
 from reducers.interpolate import fixpix
@@ -53,7 +53,7 @@ def main() -> None:
         assert reducers.sigclip_combine(stack, combine="median", sigma=2)[0, 0] == 2.5
         assert reducers.SigClip(sigma=2).apply(stack)[0][-1, 0, 0]
         image = np.array([[1, 1, 1], [1, 9, 1], [1, 1, 1]], dtype=dtype)
-        assert ndf.median_filter(image, size=3)[1, 1] == 1
+        assert rdf.median_filter(image, size=3)[1, 1] == 1
         np.testing.assert_array_equal(
             fixpix(np.array([1, 0, 3], dtype=dtype), np.array([False, True, False])),
             [1, 2, 3],

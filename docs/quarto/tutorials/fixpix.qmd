@@ -17,14 +17,14 @@ value minus the noise-free value, known because the image is synthetic) along th
 90-pixel bad column, with noise standard deviation $\sigma = 1$ per pixel. On the 73
 rows outside the gray band (an arbitrary cut), the root-mean-square errors are
 0.69 for linear repair, 0.43 for the 3 x 3 median, and 0.16 for the Gaussian mean
-(weights from `ndf.kernels.gaussian`, standard deviation 1.5 pixels, arbitrary). More
+(weights from `rdf.kernels.gaussian`, standard deviation 1.5 pixels, arbitrary). More
 samples leave less noise: linear repair averages 2 pixels (expected error
 $\sigma/\sqrt{2} = 0.71$), the median uses 6 or 7, and the Gaussian mean 155 to 162.
 In the gray band, light from the circled star reaches the column. There the Gaussian
 mean, whose 13 x 13 weights reach pixels closer to the star, has the largest error, so
 the best method depends on the scene.
 
-Code snippets assume `import numpy as np` and `import reducers.ndfilters as ndf`.
+Code snippets assume `import numpy as np` and `import reducers.ndfilters as rdf`.
 
 ## Linear repair
 

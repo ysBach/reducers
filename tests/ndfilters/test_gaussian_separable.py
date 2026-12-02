@@ -11,11 +11,11 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 from tests.ndfilters._convolution_reference import convolution_reference
 
-FUNCTIONS = (ndf.gaussian_filter, ndf.nangaussian_filter)
+FUNCTIONS = (rdf.gaussian_filter, rdf.nangaussian_filter)
 DTYPES = (np.float32, np.float64)
 
 
@@ -50,7 +50,7 @@ def test_separable_selected_axes_match_literal_nd_windows(
         weights,
         (mode[1], "reflect", mode[0]),
         cval=cval,
-        omit_nan=function is ndf.nangaussian_filter,
+        omit_nan=function is rdf.nangaussian_filter,
     )
     actual = function(
         array,
@@ -90,7 +90,7 @@ def test_separable_missing_mass_counts_and_infinity_flags(
         ignore_inf=ignore_inf,
         min_count=min_count,
     )
-    actual = ndf.nangaussian_filter(
+    actual = rdf.nangaussian_filter(
         array,
         1.0,
         radius=1,
@@ -108,14 +108,14 @@ def test_separable_missing_mass_counts_and_infinity_flags(
 
 def test_separable_boundary_repetitions_and_empty_retained_support() -> None:
     np.testing.assert_array_equal(
-        ndf.nangaussian_filter(
+        rdf.nangaussian_filter(
             np.array([[5.0]]), 1.0, radius=1, min_count=9, method="separable"
         ),
         [[5.0]],
     )
     missing = np.array([[np.nan]])
     np.testing.assert_allclose(
-        ndf.nangaussian_filter(
+        rdf.nangaussian_filter(
             missing,
             1.0,
             radius=1,
@@ -133,12 +133,12 @@ def test_separable_boundary_repetitions_and_empty_retained_support() -> None:
         {"mode": "constant", "cval": np.inf, "ignore_inf": True},
     ):
         assert np.isnan(
-            ndf.nangaussian_filter(
+            rdf.nangaussian_filter(
                 missing, 1.0, radius=1, method="separable", **options
             )
         ).all()
     assert np.isposinf(
-        ndf.nangaussian_filter(
+        rdf.nangaussian_filter(
             missing,
             1.0,
             radius=1,
@@ -193,7 +193,7 @@ def test_separable_zero_sigma_keeps_identity_and_invalid_value_policy(
     array = np.array([[np.nan, 1.0, np.inf], [-np.inf, 2.0, 3.0]])
     actual = function(array, 0.0, radius=1, method="separable")
     np.testing.assert_array_equal(actual, array)
-    if function is ndf.nangaussian_filter:
+    if function is rdf.nangaussian_filter:
         actual = function(array, 0.0, radius=1, ignore_inf=True, method="separable")
         np.testing.assert_array_equal(actual, [[np.nan, 1, np.nan], [np.nan, 2, 3]])
         with pytest.raises(ValueError):
@@ -210,7 +210,7 @@ def test_separable_rejects_product_support_that_underflows(function: Callable) -
 
 def test_separable_rejects_nonzero_derivative_orders() -> None:
     with pytest.raises(ValueError, match="order|derivative|smoothing"):
-        ndf.gaussian_filter(
+        rdf.gaussian_filter(
             np.ones((2, 3)), 1.0, order=(0, 1), radius=1, method="separable"
         )
 
@@ -225,7 +225,7 @@ def test_separable_validates_method_and_inputs_before_empty_return(
         function(np.empty(0, dtype=np.int64), 1.0, radius=1, method="separable")
     with pytest.raises(ValueError):
         function(np.empty(0), -1.0, radius=1, method="separable")
-    if function is ndf.nangaussian_filter:
+    if function is rdf.nangaussian_filter:
         with pytest.raises(ValueError):
             function(np.empty(0), 1.0, radius=1, min_count=0, method="separable")
 
@@ -249,7 +249,7 @@ def test_separable_results_are_bitwise_identical_across_thread_counts() -> None:
         import json
 
         import reducers as rd
-        import reducers.ndfilters as ndf
+        import reducers.ndfilters as rdf
         import numpy as np
 
         results = {}
@@ -258,9 +258,9 @@ def test_separable_results_are_bitwise_identical_across_thread_counts() -> None:
             array[::7, ::9] = np.nan
             array[2::8, 3::10] = np.inf
             array[4::9, 5::11] = -np.inf
-            for function in (ndf.gaussian_filter, ndf.nangaussian_filter):
+            for function in (rdf.gaussian_filter, rdf.nangaussian_filter):
                 options = {}
-                if function is ndf.nangaussian_filter:
+                if function is rdf.nangaussian_filter:
                     options = {"ignore_inf": True, "min_count": 3}
                 actual = function(
                     array, (0.8, 1.1), radius=(1, 2), mode=("mirror", "wrap"),

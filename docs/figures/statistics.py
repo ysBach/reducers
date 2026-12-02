@@ -16,7 +16,7 @@ from collections.abc import Callable
 import _style
 import matplotlib.pyplot as plt
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch, Patch, Polygon, Rectangle
 
@@ -88,11 +88,11 @@ def overview() -> None:
     index = np.arange(signal.data.size)
     spikes = (30, 75, 76, 160)
     results = (
-        ("nanmean_filter", ndf.nanmean_filter(signal.data, SIZE_1D), "orange"),
-        ("nanmedian_filter", ndf.nanmedian_filter(signal.data, SIZE_1D), "blue"),
+        ("nanmean_filter", rdf.nanmean_filter(signal.data, SIZE_1D), "orange"),
+        ("nanmedian_filter", rdf.nanmedian_filter(signal.data, SIZE_1D), "blue"),
         (
             "sigma_clipped_filter",
-            ndf.sigma_clipped_filter(signal.data, SIZE_1D),
+            rdf.sigma_clipped_filter(signal.data, SIZE_1D),
             "green",
         ),
     )
@@ -157,7 +157,7 @@ def means() -> None:
     half = window // 2
     # One image row for the boxcar step; the sums come from reducers.
     row_values = np.array([3.0, 4.0, 1.0, 3.0, 5.0, 2.0, 6.0])
-    boxcar = ndf.mean_filter(row_values, window, method="boxcar")
+    boxcar = rdf.mean_filter(row_values, window, method="boxcar")
     old_sum, new_sum = window * boxcar[center], window * boxcar[center + 1]
     leaving, entering = row_values[center - half], row_values[center + half + 1]
     if old_sum - leaving + entering != new_sum:
@@ -267,10 +267,10 @@ def padded_line(row: np.ndarray, half: int) -> np.ndarray:
     for offset in range(1, half + 1):
         footprint = np.zeros(2 * half + 1, dtype=bool)
         footprint[half - offset] = True
-        out[half - offset] = ndf.max_filter(row, footprint=footprint)[0]
+        out[half - offset] = rdf.max_filter(row, footprint=footprint)[0]
         footprint = np.zeros(2 * half + 1, dtype=bool)
         footprint[half + offset] = True
-        out[-half - 1 + offset] = ndf.max_filter(row, footprint=footprint)[-1]
+        out[-half - 1 + offset] = rdf.max_filter(row, footprint=footprint)[-1]
     return out
 
 
@@ -294,9 +294,9 @@ def minmax() -> None:
             padded[position] if end else max(suffix[position + 1], padded[position])
         )
     combined = np.maximum(suffix[: row.size], prefix[window - 1 :])
-    output = ndf.max_filter(row, window)
+    output = rdf.max_filter(row, window)
     if not np.array_equal(combined, output):
-        raise AssertionError("block maxima differ from ndf.max_filter")
+        raise AssertionError("block maxima differ from rdf.max_filter")
 
     chosen = 3  # Output index of the highlighted window (padded samples 3-7).
     last = chosen + window - 1
@@ -379,7 +379,7 @@ def median_histogram() -> None:
         for dx in range(-half, half + 1):
             footprint = np.zeros((window, window), dtype=bool)
             footprint[half + dy, half + dx] = True
-            shifted = ndf.max_filter(data, footprint=footprint)
+            shifted = rdf.max_filter(data, footprint=footprint)
             support[
                 half + dy : half + dy + data.shape[0],
                 half + dx : half + dx + data.shape[1],
@@ -388,8 +388,8 @@ def median_histogram() -> None:
     ranks = np.empty(support.size, dtype=int)
     ranks[order] = np.arange(support.size)
     ranks = ranks.reshape(support.shape)
-    histogram_median = ndf.median_filter(data, window, method="histogram")
-    if not np.array_equal(histogram_median, ndf.median_filter(data, window)):
+    histogram_median = rdf.median_filter(data, window, method="histogram")
+    if not np.array_equal(histogram_median, rdf.median_filter(data, window)):
         raise AssertionError("histogram and direct medians differ")
     # Output (y, x) inside the block; its window has this top-left support corner.
     before, after = (2, 1), (2, 2)
@@ -599,21 +599,21 @@ def clip_passes(samples: np.ndarray, spread: str) -> list[dict]:
         k = len(passes) + 1
         center = window_value(
             samples,
-            ndf.sigma_clipped_filter,
+            rdf.sigma_clipped_filter,
             maxiters=k - 1,
             spread=spread,
             statistic="median",
         )
         if spread == "std":
-            scale = window_value(samples[kept], ndf.nanstd_filter)
+            scale = window_value(samples[kept], rdf.nanstd_filter)
         else:
-            scale = window_value(samples[kept], ndf.nanmad_filter) / NORMAL_QUARTILE
+            scale = window_value(samples[kept], rdf.nanmad_filter) / NORMAL_QUARTILE
         lower, upper = center - 3.0 * scale, center + 3.0 * scale
         inside = (samples[kept] >= lower) & (samples[kept] <= upper)
         mean = window_value(
-            samples, ndf.sigma_clipped_filter, maxiters=k, spread=spread
+            samples, rdf.sigma_clipped_filter, maxiters=k, spread=spread
         )
-        retained_mean = window_value(samples[kept[inside]], ndf.nanmean_filter)
+        retained_mean = window_value(samples[kept[inside]], rdf.nanmean_filter)
         if not np.isclose(mean, retained_mean, rtol=1e-12):
             raise AssertionError("clipping pass differs from sigma_clipped_filter")
         passes.append(
@@ -738,7 +738,7 @@ def estimators() -> None:
     rule.plot(ranks, sorted_samples, "o-", color=_style.COLORS["blue"])
     for q in (25.0, 50.0):
         rank = (sorted_samples.size - 1) * q / 100.0
-        value = window_value(sorted_samples, ndf.nanpercentile_filter, percentile=q)
+        value = window_value(sorted_samples, rdf.nanpercentile_filter, percentile=q)
         rule.plot([rank, rank, -0.3], [0, value, value], ls=":", color="black", lw=1)
         rule.plot(rank, value, "x", color="black", ms=6)
         rule.text(
@@ -779,31 +779,31 @@ def estimators() -> None:
     )
 
     rows = (
-        ("mean_filter", window_value(samples, ndf.mean_filter), "red"),
+        ("mean_filter", window_value(samples, rdf.mean_filter), "red"),
         (
             'mode_filter,\nmode_estimator="sex"',
-            window_value(samples, ndf.mode_filter),
+            window_value(samples, rdf.mode_filter),
             "red",
         ),
         (
             'mode_filter,\nmode_estimator="mmm"',
-            window_value(samples, ndf.mode_filter, mode_estimator="mmm"),
+            window_value(samples, rdf.mode_filter, mode_estimator="mmm"),
             "red",
         ),
-        ("median_filter", window_value(samples, ndf.median_filter), "blue"),
+        ("median_filter", window_value(samples, rdf.median_filter), "blue"),
         (
             "biweight_location_filter",
-            window_value(samples, ndf.biweight_location_filter),
+            window_value(samples, rdf.biweight_location_filter),
             "blue",
         ),
         (
             "sigma_clipped_filter",
-            window_value(samples, ndf.sigma_clipped_filter),
+            window_value(samples, rdf.sigma_clipped_filter),
             "green",
         ),
         (
             'sigma_clipped_filter,\nstatistic="mode"',
-            window_value(samples, ndf.sigma_clipped_filter, statistic="mode"),
+            window_value(samples, rdf.sigma_clipped_filter, statistic="mode"),
             "green",
         ),
     )
@@ -833,11 +833,11 @@ def estimators() -> None:
     )
     spreads = (
         "spread estimates:\n"
-        f"std_filter: {window_value(samples, ndf.std_filter):.2f}\n"
+        f"std_filter: {window_value(samples, rdf.std_filter):.2f}\n"
         f"mad_filter, scale={MAD_TO_SIGMA:.4f}: "
-        f"{window_value(samples, ndf.mad_filter, scale=MAD_TO_SIGMA):.2f}\n"
+        f"{window_value(samples, rdf.mad_filter, scale=MAD_TO_SIGMA):.2f}\n"
         "biweight_scale_filter: "
-        f"{window_value(samples, ndf.biweight_scale_filter):.2f}\n"
+        f"{window_value(samples, rdf.biweight_scale_filter):.2f}\n"
         f"(noise standard deviation {image.sigma:g})"
     )
     dots.text(high, len(rows) - 0.6, spreads, ha="right", va="bottom", fontsize=7)
@@ -847,22 +847,22 @@ def estimators() -> None:
 def morphology() -> None:
     """Show erosion, opening, and white top-hat on a crop of the test image."""
     image = _style.demo_image()
-    footprint = ndf.kernels.tophat(radius=5, ndim=2) != 0  # Arbitrary radius, 5 px.
+    footprint = rdf.kernels.tophat(radius=5, ndim=2) != 0  # Arbitrary radius, 5 px.
     crop_size = 48
     crop = (slice(76, 76 + crop_size), slice(4, 4 + crop_size))
     panels = (
         ("data, with the disk\n(orange, r = 5 px)", image.data),
         (
             "erosion:\nmin_filter over the disk",
-            ndf.min_filter(image.data, footprint=footprint),
+            rdf.min_filter(image.data, footprint=footprint),
         ),
         (
             "grey_opening:\nmax_filter of erosion",
-            ndf.grey_opening(image.data, footprint=footprint),
+            rdf.grey_opening(image.data, footprint=footprint),
         ),
         (
             "white_tophat:\ndata − opening",
-            ndf.white_tophat(image.data, footprint=footprint),
+            rdf.white_tophat(image.data, footprint=footprint),
         ),
     )
     fig, axes = plt.subplots(1, 4, figsize=(_style.WIDTH, 2.5))

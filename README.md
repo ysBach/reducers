@@ -111,11 +111,11 @@ Three submodules, formerly the `ndfiltrs` package, work on images and other
 N-D arrays:
 
 ```python
-import reducers.ndfilters as ndf                 # window statistics and linear filters
+import reducers.ndfilters as rdf                 # window statistics and linear filters
 from reducers.interpolate import fixpix          # fill masked pixels
 from reducers.background import mesh_background  # background and RMS maps
 
-smooth = ndf.nanmedian_filter(image, size=5)
+smooth = rdf.nanmedian_filter(image, size=5)
 ```
 
 See the [tutorials](https://ysbach.github.io/reducers/tutorials/) and

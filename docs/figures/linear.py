@@ -14,7 +14,7 @@ import logging
 import _style
 import matplotlib.pyplot as plt
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from matplotlib.patches import Rectangle
 
 logger = logging.getLogger(__name__)
@@ -51,13 +51,13 @@ def signed_limits(values: np.ndarray) -> tuple[float, float]:
 def overview() -> None:
     """Smooth the test image with a box and a Gaussian kernel via convolve."""
     data = _style.demo_image().data
-    box = ndf.kernels.box(size=7, ndim=2)
-    gauss = ndf.kernels.gaussian(sigma=SIGMA, ndim=2)
+    box = rdf.kernels.box(size=7, ndim=2)
+    gauss = rdf.kernels.gaussian(sigma=SIGMA, ndim=2)
     labels = ("data", "box(size=7)", f"gaussian(sigma={SIGMA:g})")
     results = (
         (labels[0], data, None),
-        (f"convolve with\n{labels[1]}", ndf.convolve(data, weights=box), box),
-        (f"convolve with\n{labels[2]}", ndf.convolve(data, weights=gauss), gauss),
+        (f"convolve with\n{labels[1]}", rdf.convolve(data, weights=box), box),
+        (f"convolve with\n{labels[2]}", rdf.convolve(data, weights=gauss), gauss),
     )
     fig = plt.figure(figsize=(_style.WIDTH, 2.4))
     grid = fig.add_gridspec(1, 4, width_ratios=(1, 1, 1, 1.45), wspace=0.08)
@@ -135,10 +135,10 @@ def orientation() -> None:
     symmetric = np.array([1.0, 2.0, 1.0])
     output = 2  # Output index whose window the figure draws.
     window = slice(output - 1, output + 2)
-    correlated = ndf.correlate(signal, weights=weights)
-    convolved = ndf.convolve(signal, weights=weights)
-    sym_correlated = ndf.correlate(signal, weights=symmetric)
-    if not np.array_equal(sym_correlated, ndf.convolve(signal, weights=symmetric)):
+    correlated = rdf.correlate(signal, weights=weights)
+    convolved = rdf.convolve(signal, weights=weights)
+    sym_correlated = rdf.correlate(signal, weights=symmetric)
+    if not np.array_equal(sym_correlated, rdf.convolve(signal, weights=symmetric)):
         raise RuntimeError("convolve and correlate differ for a symmetric kernel")
     for used, result in ((weights, correlated), (weights[::-1], convolved)):
         if np.dot(used, signal[window]) != result[output]:
@@ -234,7 +234,7 @@ def orientation() -> None:
 
 
 def kernel_gallery() -> None:
-    """Draw the ndf.kernels factories as images and as radial profiles."""
+    """Draw the rdf.kernels factories as images and as radial profiles."""
     radius = 7  # Common canvas half-width in pixels (arbitrary).
     # Rotation as in the page snippet: column p is the axis of sigma[p] in (y, x)
     # order, so sigma[1] (the long axis) turns counterclockwise from the x axis.
@@ -270,7 +270,7 @@ def kernel_gallery() -> None:
     smooth_colors = iter([_style.COLORS[key] for key in ("blue", "red", "green")])
     markers = iter(("o", "s", "^"))
     for column, (name, shown, other, note, family) in enumerate(kernels):
-        weights = getattr(ndf.kernels, name)(**shown, **other)
+        weights = getattr(rdf.kernels, name)(**shown, **other)
         canvas = np.zeros((2 * radius + 1, 2 * radius + 1))
         half = (np.array(weights.shape) - 1) // 2
         canvas[
@@ -342,12 +342,12 @@ def kernel_gallery() -> None:
 def missing_image() -> None:
     """Compare convolve and nanconvolve across the test image's bad column."""
     data = _style.demo_image().data
-    weights = ndf.kernels.gaussian(sigma=1.5, ndim=2)
-    retained = ndf.convolve(np.isfinite(data).astype(np.float64), weights=weights)
+    weights = rdf.kernels.gaussian(sigma=1.5, ndim=2)
+    retained = rdf.convolve(np.isfinite(data).astype(np.float64), weights=weights)
     panels = (
         ("data\n(red: NaN)", data),
-        ("convolve\n(red: NaN)", ndf.convolve(data, weights=weights)),
-        ("nanconvolve\n", ndf.nanconvolve(data, weights=weights)),
+        ("convolve\n(red: NaN)", rdf.convolve(data, weights=weights)),
+        ("nanconvolve\n", rdf.nanconvolve(data, weights=weights)),
     )
     fig = plt.figure(figsize=(_style.WIDTH, 2.3))
     grid = fig.add_gridspec(1, 4, width_ratios=(1, 1, 1, 1.45), wspace=0.08)
@@ -396,25 +396,25 @@ def gaussian_edges() -> None:
         ("data\n", data, False),
         (
             f"gaussian_filter\nsigma={SIGMA:g}",
-            ndf.gaussian_filter(data, sigma=SIGMA),
+            rdf.gaussian_filter(data, sigma=SIGMA),
             False,
         ),
         (
             "gaussian_filter\norder=(0, 1): d/dx",
-            ndf.gaussian_filter(data, sigma=SIGMA, order=(0, 1)),
+            rdf.gaussian_filter(data, sigma=SIGMA, order=(0, 1)),
             True,
         ),
         (
             f"gaussian_laplace\nsigma={SIGMA:g}",
-            ndf.gaussian_laplace(data, sigma=SIGMA),
+            rdf.gaussian_laplace(data, sigma=SIGMA),
             True,
         ),
         ("gaussian_gradient_\nmagnitude", None, False),
-        ("sobel(axis=-1)\nd/dx", ndf.sobel(data, axis=-1), True),
-        ("prewitt(axis=-1)\nd/dx", ndf.prewitt(data, axis=-1), True),
-        ("laplace\n", ndf.laplace(data), True),
+        ("sobel(axis=-1)\nd/dx", rdf.sobel(data, axis=-1), True),
+        ("prewitt(axis=-1)\nd/dx", rdf.prewitt(data, axis=-1), True),
+        ("laplace\n", rdf.laplace(data), True),
     )
-    magnitude = ndf.gaussian_gradient_magnitude(data, sigma=SIGMA)
+    magnitude = rdf.gaussian_gradient_magnitude(data, sigma=SIGMA)
     fig, axes = plt.subplots(
         2, 4, figsize=(_style.WIDTH, 3.4), gridspec_kw={"hspace": 0.45}
     )
@@ -458,10 +458,10 @@ def savgol_fit() -> None:
     signal = _style.demo_signal()
     half = WINDOW // 2
     fit = {"window_length": WINDOW, "polyorder": DEGREE}
-    plain = ndf.savgol_filter(signal.data, **fit)
-    omit = ndf.nansavgol_filter(signal.data, **fit)
-    slope_plain = ndf.savgol_filter(signal.data, deriv=1, **fit)
-    slope_omit = ndf.nansavgol_filter(signal.data, deriv=1, **fit)
+    plain = rdf.savgol_filter(signal.data, **fit)
+    omit = rdf.nansavgol_filter(signal.data, **fit)
+    slope_plain = rdf.savgol_filter(signal.data, deriv=1, **fit)
+    slope_omit = rdf.nansavgol_filter(signal.data, deriv=1, **fit)
     cases = (
         ("savgol_filter, window with no NaN", 60, plain, slope_plain),
         ("nansavgol_filter, window over the NaN gap", 123, omit, slope_omit),
@@ -482,7 +482,7 @@ def savgol_fit() -> None:
         )
         # On exactly WINDOW samples with mode="interp", every output uses the
         # same window, so the outputs trace one polynomial at every position.
-        curve = ndf.nansavgol_filter(segment, **fit)
+        curve = rdf.nansavgol_filter(segment, **fit)
         if not np.isclose(curve[half], value[center]):
             raise RuntimeError("polynomial trace does not match the filter output")
         context = slice(center - half - 6, center + half + 7)
@@ -606,7 +606,7 @@ def summed_area() -> None:
     corners = ((y1, x1, "+"), (y0, x1, "-"), (y1, x0, "-"), (y0, x0, "+"))
     window_sum = table[y1, x1] - table[y0, x1] - table[y1, x0] + table[y0, x0]
     sizes = np.full(values.shape, 3, dtype=np.int64)
-    mean = ndf.variable_mean_filter(values, size=sizes)[2, 3]
+    mean = rdf.variable_mean_filter(values, size=sizes)[2, 3]
     if window_sum != values[y0:y1, x0:x1].sum() or window_sum / 9 != mean:
         raise RuntimeError("corner arithmetic does not match variable_mean_filter")
     for y, x, _ in corners:
@@ -700,7 +700,7 @@ def variable_mean() -> None:
     y, x = np.indices(image.shape)
     rho = np.hypot(x - 64.0, y - 64.0)
     radius = np.floor(0.08 * rho).astype(np.int64)  # Arbitrary scale law.
-    smooth = ndf.nanvariable_mean_filter(image, radius=radius, mode="nearest")
+    smooth = rdf.nanvariable_mean_filter(image, radius=radius, mode="nearest")
     fig = plt.figure(figsize=(_style.WIDTH, 2.5))
     grid = fig.add_gridspec(1, 3, wspace=0.25)
     ax = fig.add_subplot(grid[0, 0])

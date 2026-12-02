@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -55,11 +55,11 @@ def _median(
 ) -> np.ndarray:
     options = POLICIES[policy]
     if options is None:
-        return ndf.median_filter(values, method=method, **kwargs)
+        return rdf.median_filter(values, method=method, **kwargs)
     min_count = options["min_count"]
     if min_count == -1:
         min_count = int(np.prod(kwargs["size"]))
-    return ndf.nanmedian_filter(
+    return rdf.nanmedian_filter(
         values,
         method=method,
         ignore_inf=options["ignore_inf"],
@@ -116,8 +116,8 @@ def test_histogram_rank_matches_direct(
     count = int(np.prod(size))
     for rank in sorted({0, count // 3, -1}):
         kwargs = {"size": size, "origin": origin, "mode": mode, "cval": -0.0}
-        expected = ndf.rank_filter(values, rank, **kwargs)
-        actual = ndf.rank_filter(values, rank, method="histogram", **kwargs)
+        expected = rdf.rank_filter(values, rank, **kwargs)
+        actual = rdf.rank_filter(values, rank, method="histogram", **kwargs)
         np.testing.assert_array_equal(_bits(actual), _bits(expected))
 
 
@@ -151,9 +151,9 @@ def test_generated_geometries_match_direct(
     if omit_nan:
         min_count = data.draw(st.integers(1, int(np.prod(size))))
         kwargs |= {"ignore_inf": ignore_inf, "min_count": min_count}
-        call = ndf.nanmedian_filter
+        call = rdf.nanmedian_filter
     else:
-        call = ndf.median_filter
+        call = rdf.median_filter
     expected = call(values, **kwargs)
     actual = call(values, method="histogram", **kwargs)
     np.testing.assert_array_equal(_bits(actual), _bits(expected))
@@ -161,17 +161,17 @@ def test_generated_geometries_match_direct(
 
 def test_large_window_matches_direct_across_blocks() -> None:
     values = _sample((130, 140), np.float32, seed=3)
-    expected = ndf.nanmedian_filter(values, (45, 61), mode="mirror")
-    actual = ndf.nanmedian_filter(values, (45, 61), mode="mirror", method="histogram")
+    expected = rdf.nanmedian_filter(values, (45, 61), mode="mirror")
+    actual = rdf.nanmedian_filter(values, (45, 61), mode="mirror", method="histogram")
     np.testing.assert_array_equal(_bits(actual), _bits(expected))
 
 
 @pytest.mark.parametrize(
     "call",
     [
-        lambda a, f: ndf.median_filter(a, footprint=f, method="histogram"),
-        lambda a, f: ndf.nanmedian_filter(a, footprint=f, method="histogram"),
-        lambda a, f: ndf.rank_filter(a, 0, footprint=f, method="histogram"),
+        lambda a, f: rdf.median_filter(a, footprint=f, method="histogram"),
+        lambda a, f: rdf.nanmedian_filter(a, footprint=f, method="histogram"),
+        lambda a, f: rdf.rank_filter(a, 0, footprint=f, method="histogram"),
     ],
 )
 def test_histogram_methods_reject_footprints(call) -> None:
@@ -181,4 +181,4 @@ def test_histogram_methods_reject_footprints(call) -> None:
 
 def test_rank_filter_rejects_unknown_methods() -> None:
     with pytest.raises(ValueError, match="method must be one of"):
-        ndf.rank_filter(np.zeros(5), 0, size=3, method="sortnet")
+        rdf.rank_filter(np.zeros(5), 0, size=3, method="sortnet")

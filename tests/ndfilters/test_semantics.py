@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 from tests.ndfilters._reference import median_filter_reference
 
@@ -22,7 +22,7 @@ def test_plain_filter_matches_reference_for_every_mode(
         ignore_inf=False,
         min_count=1,
     )
-    actual = ndf.median_filter(values, (3, 3), mode=mode, cval=-5.0)
+    actual = rdf.median_filter(values, (3, 3), mode=mode, cval=-5.0)
     np.testing.assert_array_equal(actual, expected)
 
 
@@ -40,7 +40,7 @@ def test_nanmedian_matches_reference_in_three_dimensions() -> None:
         ignore_inf=True,
         min_count=2,
     )
-    actual = ndf.nanmedian_filter(
+    actual = rdf.nanmedian_filter(
         values,
         (3, 1, 3),
         mode=("reflect", "constant", "wrap"),
@@ -52,20 +52,20 @@ def test_nanmedian_matches_reference_in_three_dimensions() -> None:
 
 
 def test_generated_nan_and_signed_zero_are_bitwise_deterministic() -> None:
-    invalid = ndf.nanmedian_filter(
+    invalid = rdf.nanmedian_filter(
         np.array([np.nan], dtype=np.float64), size=1, min_count=1
     )
     assert invalid.view(np.uint64)[0] == np.float64(np.nan).view(np.uint64)
 
-    zero = ndf.median_filter(np.array([-0.0, -0.0, 0.0]), size=3, mode="nearest")
+    zero = rdf.median_filter(np.array([-0.0, -0.0, 0.0]), size=3, mode="nearest")
     assert zero.view(np.uint64)[1] == np.float64(-0.0).view(np.uint64)
 
 
 def test_constant_values_participate_in_policy_and_min_count() -> None:
     values = np.array([np.nan], dtype=np.float64)
-    retained = ndf.nanmedian_filter(values, 3, mode="constant", cval=2.0, min_count=2)
+    retained = rdf.nanmedian_filter(values, 3, mode="constant", cval=2.0, min_count=2)
     assert retained[0] == 2.0
-    omitted = ndf.nanmedian_filter(
+    omitted = rdf.nanmedian_filter(
         values,
         3,
         mode="constant",
@@ -90,7 +90,7 @@ def test_rank_five_mixed_modes_matches_reference() -> None:
         ignore_inf=False,
         min_count=7,
     )
-    actual = ndf.nanmedian_filter(
+    actual = rdf.nanmedian_filter(
         values,
         size,
         mode=mode,
@@ -112,8 +112,8 @@ def test_both_dtypes_generate_canonical_nan(
     unsigned_dtype: type[np.uint32] | type[np.uint64],
     canonical_nan: int,
 ) -> None:
-    propagated = ndf.median_filter(np.array([np.nan], dtype=dtype), size=1)
-    below_threshold = ndf.nanmedian_filter(
+    propagated = rdf.median_filter(np.array([np.nan], dtype=dtype), size=1)
+    below_threshold = rdf.nanmedian_filter(
         np.array([1.0, np.nan, np.nan], dtype=dtype),
         size=3,
         mode="nearest",

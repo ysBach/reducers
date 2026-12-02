@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from reducers.interpolate import fixpix
 
 from tests.interpolate._fixpix_reference import fixpix_reference
@@ -132,7 +132,7 @@ def test_gold_controls_reconstruct_exact_interior_values(
     corrupted[mask] = np.nan
     np.testing.assert_array_equal(fixpix(corrupted, mask, method=method), truth)
     np.testing.assert_array_equal(
-        ndf.median_filter(truth)[1:-1, 1:-1], truth[1:-1, 1:-1]
+        rdf.median_filter(truth)[1:-1, 1:-1], truth[1:-1, 1:-1]
     )
 
 
@@ -158,7 +158,7 @@ def test_gold_filter_windows_match_literal_reference(
                 min_count=1,
             )
             actual = (
-                ndf.nanmedian_filter(array) if omit_nan else ndf.median_filter(array)
+                rdf.nanmedian_filter(array) if omit_nan else rdf.median_filter(array)
             )
             np.testing.assert_array_equal(actual, expected)
 
@@ -176,9 +176,9 @@ def test_gold_mean_windows_match_exact_rational_reference(
         array = scene[layer][rows, cols].astype(dtype)
         original = array.copy()
         for function, omit_nan, ignore_inf in (
-            (ndf.mean_filter, False, False),
-            (ndf.nanmean_filter, True, False),
-            (ndf.nanmean_filter, True, True),
+            (rdf.mean_filter, False, False),
+            (rdf.nanmean_filter, True, False),
+            (rdf.nanmean_filter, True, True),
         ):
             options = dict(ignore_inf=ignore_inf, min_count=3) if omit_nan else {}
             expected = mean_filter_reference(
@@ -201,5 +201,5 @@ def test_gold_mean_controls_preserve_exact_interior_values(
     scene: dict[str, np.ndarray], name: str, dtype: type[np.floating]
 ) -> None:
     array = scene[name].astype(dtype)
-    for function in (ndf.mean_filter, ndf.nanmean_filter):
+    for function in (rdf.mean_filter, rdf.nanmean_filter):
         np.testing.assert_array_equal(function(array)[1:-1, 1:-1], array[1:-1, 1:-1])

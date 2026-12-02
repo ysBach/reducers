@@ -25,7 +25,7 @@ signal).
 Symbols follow the windows page: $x_1, \dots, x_n$ are the $n$ retained samples of one
 window, $m$ is the window length on one axis, and $V$ is the number of window elements
 (positions in the window). Code snippets assume `import numpy as np` and
-`import reducers.ndfilters as ndf`.
+`import reducers.ndfilters as rdf`.
 
 ## Means
 
@@ -44,14 +44,14 @@ never chooses a method by itself, and no method is an exact replacement for SciP
 ```python
 rng = np.random.default_rng(0)
 image = rng.normal(10.0, 1.0, (256, 256))
-direct = ndf.mean_filter(image, size=15)
+direct = rdf.mean_filter(image, size=15)
 for method in ["separable", "boxcar"]:
-    result = ndf.mean_filter(image, size=15, method=method)
+    result = rdf.mean_filter(image, size=15, method=method)
     print(method, np.abs(result - direct).max())
 # separable 3.552713678800501e-15
 # boxcar 1.7763568394002505e-15
 x = np.array([1.0, np.inf, 3.0, -np.inf, 5.0])
-ndf.mean_filter(x, size=3)  # [inf inf nan -inf -inf]: inf with -inf gives NaN
+rdf.mean_filter(x, size=3)  # [inf inf nan -inf -inf]: inf with -inf gives NaN
 ```
 
 ## Variance and standard deviation
@@ -69,9 +69,9 @@ when the variance overflows. A constant window gives `+0.0`.
 
 ```python
 x = np.array([1e16, 1e16 + 2.0, 1e16 + 4.0])
-ndf.var_filter(x, size=3)[1]  # 2.6666666666666665 (exact value 8/3)
-ndf.var_filter(x, size=3, ddof=1)[1]  # 4.0
-ndf.var_filter(x, size=3, ddof=3)[1]  # nan, because n <= ddof
+rdf.var_filter(x, size=3)[1]  # 2.6666666666666665 (exact value 8/3)
+rdf.var_filter(x, size=3, ddof=1)[1]  # 4.0
+rdf.var_filter(x, size=3, ddof=3)[1]  # nan, because n <= ddof
 np.mean(x**2) - np.mean(x) ** 2  # 0.0: the one-pass formula loses the scatter
 ```
 
@@ -97,9 +97,9 @@ unless a `nan` filter omits it.
 
 ```python
 x = np.array([2.0, -0.0, 0.0, np.nan, 5.0])
-ndf.min_filter(x, size=3)  # [-0. -0. nan nan nan]
-ndf.max_filter(x, size=3)  # [ 2.  2. nan nan nan]
-ndf.nanmin_filter(x, size=3)  # [-0. -0. -0.  0.  5.]
+rdf.min_filter(x, size=3)  # [-0. -0. nan nan nan]
+rdf.max_filter(x, size=3)  # [ 2.  2. nan nan nan]
+rdf.nanmin_filter(x, size=3)  # [-0. -0. -0.  0.  5.]
 ```
 
 ## Median and rank
@@ -126,14 +126,14 @@ sorting network: a fixed sequence of compare-and-swap steps, median only), or
 ```python
 rng = np.random.default_rng(0)
 image = rng.normal(size=(300, 300))
-direct = ndf.median_filter(image, size=15)
+direct = rdf.median_filter(image, size=15)
 for method in ["sortnet", "histogram"]:
-    result = ndf.median_filter(image, size=15, method=method)
+    result = rdf.median_filter(image, size=15, method=method)
     print(method, np.array_equal(direct, result))
 # sortnet True
 # histogram True
-top = ndf.rank_filter(image, rank=-1, size=15, method="histogram")  # -1: largest
-print(np.array_equal(top, ndf.max_filter(image, size=15)))  # True
+top = rdf.rank_filter(image, rank=-1, size=15, method="histogram")  # -1: largest
+print(np.array_equal(top, rdf.max_filter(image, size=15)))  # True
 ```
 
 ## Cost versus window size
@@ -182,12 +182,12 @@ gives 1.10, also close to the noise standard deviation 1.
 
 ```python
 x = np.array([1.0, 3.0, np.nan, 9.0, 11.0])  # the window at index 2 reads all of x
-ndf.nanpercentile_filter(x, percentile=25, size=5)[2]  # 2.5, as in the figure
-ndf.nanmad_filter(x, size=5)[2]  # 4.0: median 6, deviations [5, 3, 3, 5]
+rdf.nanpercentile_filter(x, percentile=25, size=5)[2]  # 2.5, as in the figure
+rdf.nanmad_filter(x, size=5)[2]  # 4.0: median 6, deviations [5, 3, 3, 5]
 y = np.array([9.0, 10.0, 10.0, 10.5, 11.0, 12.0, 13.0])  # mean 10.786, median 10.5
-ndf.mode_filter(y, size=7)[3]  # 10.071 = 2.5 * 10.5 - 1.5 * 10.786
-ndf.mode_filter(y, size=7, mode_estimator="mmm")[3]  # 9.929 = 3 * 10.5 - 2 * 10.786
-ndf.biweight_location_filter(y, size=7)[3]  # 10.453, close to the median
+rdf.mode_filter(y, size=7)[3]  # 10.071 = 2.5 * 10.5 - 1.5 * 10.786
+rdf.mode_filter(y, size=7, mode_estimator="mmm")[3]  # 9.929 = 3 * 10.5 - 2 * 10.786
+rdf.biweight_location_filter(y, size=7)[3]  # 10.453, close to the median
 ```
 
 ## Sigma clipping
@@ -209,8 +209,8 @@ barely change it, so pass 1 already rejects 33 samples, and the passes stop afte
 
 ```python
 x = np.array([1.0, np.nan, 2.0, np.inf, 100.0])  # retained: [1, 2, 100], median 2
-ndf.sigma_clipped_filter(x, size=5)[2]  # 34.333333333333336: std 46.4 keeps 100
-ndf.sigma_clipped_filter(x, size=5, spread="mad")[2]  # 1.5: scaled MAD 1.48 rejects 100
+rdf.sigma_clipped_filter(x, size=5)[2]  # 34.333333333333336: std 46.4 keeps 100
+rdf.sigma_clipped_filter(x, size=5, spread="mad")[2]  # 1.5: scaled MAD 1.48 rejects 100
 ```
 
 ## Grey morphology
@@ -219,7 +219,7 @@ ndf.sigma_clipped_filter(x, size=5, spread="mad")[2]  # 1.5: scaled MAD 1.48 rej
 
 Grey morphology reshapes bright and dark features with window minima and maxima over a
 flat structuring element (a window shape with no weights), here a disk of radius 5
-pixels, `ndf.kernels.tophat(radius=5, ndim=2) != 0` (orange outline, an arbitrary size).
+pixels, `rdf.kernels.tophat(radius=5, ndim=2) != 0` (orange outline, an arbitrary size).
 Erosion (`min_filter`) replaces each pixel by the minimum in the disk around it. A star
 smaller than the disk vanishes, because every disk over it also holds background pixels.
 Dilation (`grey_dilation`) takes the maximum instead, over the element mirrored through
@@ -237,9 +237,9 @@ only the spike.
 
 ```python
 row = np.array([1.0, 1.0, 5.0, 1.0, 1.0, 1.0, 3.0, 3.0, 3.0, 1.0])
-ndf.min_filter(row, size=3)  # erosion: [1. 1. 1. 1. 1. 1. 1. 3. 1. 1.]
-ndf.grey_opening(row, size=3)  # [1. 1. 1. 1. 1. 1. 3. 3. 3. 1.]
-ndf.white_tophat(row, size=3)  # [0. 0. 4. 0. 0. 0. 0. 0. 0. 0.]
+rdf.min_filter(row, size=3)  # erosion: [1. 1. 1. 1. 1. 1. 1. 3. 1. 1.]
+rdf.grey_opening(row, size=3)  # [1. 1. 1. 1. 1. 1. 3. 3. 3. 1.]
+rdf.white_tophat(row, size=3)  # [0. 0. 4. 0. 0. 0. 0. 0. 0. 0.]
 ```
 
 ## Rules at a glance

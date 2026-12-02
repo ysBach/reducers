@@ -25,7 +25,7 @@ from typing import Any
 import astroscrappy
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import scipy
 from astroscrappy.utils import median_utils
 from numpy.typing import NDArray
@@ -176,10 +176,10 @@ def benchmark(
                     method = "sortnet" if operation == "median" else "boxcar"
                     runners = {
                         "current_direct": partial(
-                            getattr(ndf, public_name), array, size, mode="reflect"
+                            getattr(rdf, public_name), array, size, mode="reflect"
                         ),
                         f"current_{method}": partial(
-                            getattr(ndf, public_name), array, size, method=method
+                            getattr(rdf, public_name), array, size, method=method
                         ),
                         "scipy": partial(
                             ndimage.median_filter
@@ -192,7 +192,7 @@ def benchmark(
                     }
                     if operation == "boxcar":
                         runners["current_separable"] = partial(
-                            ndf.mean_filter,
+                            rdf.mean_filter,
                             array,
                             size,
                             mode="reflect",

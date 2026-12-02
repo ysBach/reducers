@@ -9,19 +9,19 @@ output position, or one of its derivatives. `savgol_filter` propagates NaNs.
 infinities, and an optional mask are left out.
 
 ```python
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import numpy as np
 
 line = np.arange(9.0) ** 2  # 0, 1, 4, 9, ...
 line[4] = np.nan
-ndf.savgol_filter(line, 5, 2)  # all NaN: every window here contains index 4
-ndf.nansavgol_filter(line, 5, 2)  # 0, 1, 4, ..., 64: the quadratic is exact
-ndf.nansavgol_filter(line, 5, 2, deriv=1)  # 0, 2, 4, ..., 16: the slope
+rdf.savgol_filter(line, 5, 2)  # all NaN: every window here contains index 4
+rdf.nansavgol_filter(line, 5, 2)  # 0, 1, 4, ..., 64: the quadratic is exact
+rdf.nansavgol_filter(line, 5, 2, deriv=1)  # 0, 2, 4, ..., 16: the slope
 
 image = np.random.default_rng(0).normal(size=(64, 64))
 image[10, 20] = np.nan
-smooth = ndf.nansavgol_filter(image, 7, 2)  # quadratic surface per 7x7 window
-dx = ndf.nansavgol_filter(image, 7, 2, deriv=(0, 1), delta=0.5)  # d/dx
+smooth = rdf.nansavgol_filter(image, 7, 2)  # quadratic surface per 7x7 window
+dx = rdf.nansavgol_filter(image, 7, 2, deriv=(0, 1), delta=0.5)  # d/dx
 ```
 
 The input contract matches the other filters: aligned, native-endian

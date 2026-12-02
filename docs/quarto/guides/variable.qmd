@@ -10,12 +10,12 @@ a comet nucleus.
 
 ```python
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 y, x = np.indices(image.shape)
 rho = np.hypot(x - x0, y - y0)  # distance from the nucleus
 radius = np.floor(1 + 0.05 * rho).astype(int)  # choose the scale law yourself
-smooth = ndf.nanvariable_mean_filter(image, radius=radius, mode="nearest")
+smooth = rdf.nanvariable_mean_filter(image, radius=radius, mode="nearest")
 ```
 
 ## Window maps: `size` or `radius`

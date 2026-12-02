@@ -24,7 +24,7 @@ bad column a high finite value so that all three packages can exclude it with
 the same Boolean mask. Leave the stars unmasked.
 
 ```python
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import numpy as np
 import sep
 from photutils.background import Background2D

@@ -7,16 +7,16 @@ missing samples. They have different normalization contracts even when the
 input contains no NaNs.
 
 ```python
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import numpy as np
 
 line = np.array([1.0, 2.0, 3.0])
 weights = np.ones(3)
-weighted_sum = ndf.convolve(line, weights)  # Center: 6.0
-weighted_mean = ndf.nanconvolve(line, weights)  # Center: 2.0
+weighted_sum = rdf.convolve(line, weights)  # Center: 6.0
+weighted_mean = rdf.nanconvolve(line, weights)  # Center: 2.0
 
 damaged = np.array([1.0, np.nan, 3.0])
-smoothed = ndf.nanconvolve(damaged, weights)  # Center: 2.0
+smoothed = rdf.nanconvolve(damaged, weights)  # Center: 2.0
 ```
 
 All functions accept aligned, native-endian `float32` or `float64` input and
@@ -42,9 +42,9 @@ Filters change every output position. Use
 ## Kernel orientation and support
 
 ```python
-ndf.convolve(array, weights, mode="reflect", cval=0.0, origin=0)
-ndf.correlate(array, weights, mode="reflect", cval=0.0, origin=0)
-ndf.nanconvolve(
+rdf.convolve(array, weights, mode="reflect", cval=0.0, origin=0)
+rdf.correlate(array, weights, mode="reflect", cval=0.0, origin=0)
+rdf.nanconvolve(
     array,
     weights,
     mode="reflect",
@@ -118,9 +118,9 @@ polynomial to the retained samples (see [Savitzky-Golay filters](savgol.qmd)).
 ## Variance propagation and matched filtering
 
 ```python
-value, variance = ndf.convolve_variance(image, var, weights)
-smoothed, smoothed_var = ndf.nanconvolve_variance(image, var, psf)
-snr, flux, flux_var = ndf.matched_filter(image - background, var, psf)
+value, variance = rdf.convolve_variance(image, var, weights)
+smoothed, smoothed_var = rdf.nanconvolve_variance(image, var, psf)
+snr, flux, flux_var = rdf.matched_filter(image - background, var, psf)
 ```
 
 The second argument holds one variance per pixel. Pass an inverse-variance
@@ -280,13 +280,13 @@ What differs:
 ## Gaussian smoothing and derivatives
 
 ```python
-blur = ndf.gaussian_filter(image, sigma=1.5, radius=5)
-finite_blur = ndf.nangaussian_filter(
+blur = rdf.gaussian_filter(image, sigma=1.5, radius=5)
+finite_blur = rdf.nangaussian_filter(
     image, sigma=1.5, radius=5, min_count=2, method="separable"
 )
-dx = ndf.gaussian_filter(image, sigma=1.5, order=(0, 1), radius=5)
-laplace = ndf.gaussian_laplace(image, sigma=1.5, radius=5)
-gradient = ndf.gaussian_gradient_magnitude(image, sigma=1.5, radius=5)
+dx = rdf.gaussian_filter(image, sigma=1.5, order=(0, 1), radius=5)
+laplace = rdf.gaussian_laplace(image, sigma=1.5, radius=5)
+gradient = rdf.gaussian_gradient_magnitude(image, sigma=1.5, radius=5)
 ```
 
 ### Select axes and support

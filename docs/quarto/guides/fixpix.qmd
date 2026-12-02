@@ -120,7 +120,7 @@ Any non-`None` option that does not apply to the chosen method raises
 ```python
 from reducers.interpolate import fixpix
 repaired = fixpix(image, bad, method="mean", size=5)  # equal weights
-kernel = ndf.kernels.gaussian(1.5, ndim=2)
+kernel = rdf.kernels.gaussian(1.5, ndim=2)
 smooth = fixpix(image, bad, kernel=kernel)  # weighted; implies method="mean"
 ```
 

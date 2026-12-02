@@ -22,7 +22,7 @@ from typing import Any
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import scipy
 from numpy.typing import NDArray
 from scipy import ndimage
@@ -106,12 +106,12 @@ def benchmark(repeats: int, baseline: ModuleType | None = None) -> dict[str, Any
                         weights /= np.sum(np.abs(weights))
                         kwargs = {"weights": weights, "mode": "reflect"}
                     runners = {
-                        "ndfiltrs": partial(getattr(ndf, nf_name), array, **kwargs),
+                        "ndfiltrs": partial(getattr(rdf, nf_name), array, **kwargs),
                         "scipy": partial(getattr(ndimage, scipy_name), array, **kwargs),
                     }
                     if statistic in ("mean", "gaussian"):
                         runners["ndfiltrs_separable"] = partial(
-                            getattr(ndf, nf_name), array, method="separable", **kwargs
+                            getattr(rdf, nf_name), array, method="separable", **kwargs
                         )
                     if statistic in ("median", "min", "max", "mean"):
                         runners["numpy_sliding_window"] = partial(

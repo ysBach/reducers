@@ -5,7 +5,7 @@ api-links:
   aliases:
     rd: reducers
     rdl: reducers.lowlevel
-    ndf: reducers.ndfilters
+    rdf: reducers.ndfilters
     np: numpy
 
 project:

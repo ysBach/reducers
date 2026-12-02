@@ -26,7 +26,7 @@ from typing import Any
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import scipy
 from numpy.typing import NDArray
 from scipy import ndimage
@@ -42,7 +42,7 @@ def runner(method: str, array: FloatArray, size: int) -> Callable[[], FloatArray
     """Return one complete median call with reflect boundaries."""
     if method == "scipy":
         return partial(ndimage.median_filter, array, size=size, mode="reflect")
-    return partial(ndf.median_filter, array, size, mode="reflect", method=method)
+    return partial(rdf.median_filter, array, size, mode="reflect", method=method)
 
 
 def bits(array: FloatArray) -> NDArray[np.uint32] | NDArray[np.uint64]:

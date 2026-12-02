@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 
 def benchmark(repeats: int) -> dict:
@@ -33,7 +33,7 @@ def benchmark(repeats: int) -> dict:
             data = rng.normal(size=shape)
             if missing:
                 data[rng.random(shape) < 0.2] = np.nan
-            function = ndf.nangaussian_filter if missing else ndf.gaussian_filter
+            function = rdf.nangaussian_filter if missing else rdf.gaussian_filter
             sigma = radius / 3
             reference = function(data, sigma, radius=radius, method="direct")
             actual = function(data, sigma, radius=radius, method="separable")

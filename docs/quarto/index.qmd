@@ -55,11 +55,11 @@ rd.nanpercentile(stack, [16, 50, 84], axis=0)
 Three submodules work on images and other N-D arrays:
 
 ```python
-import reducers.ndfilters as ndf                 # window statistics and linear filters
+import reducers.ndfilters as rdf                 # window statistics and linear filters
 from reducers.interpolate import fixpix          # fill masked pixels
 from reducers.background import mesh_background  # background and RMS maps
 
-smooth = ndf.nanmedian_filter(image, size=5)
+smooth = rdf.nanmedian_filter(image, size=5)
 ```
 
 `reducers.ndfilters` holds the operators that compute each output pixel from a

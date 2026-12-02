@@ -12,7 +12,7 @@ import logging
 import _style
 import matplotlib.pyplot as plt
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from matplotlib.colors import ListedColormap
 from matplotlib.patches import Rectangle
 
@@ -49,7 +49,7 @@ def padded_row(row: np.ndarray, mode: str, pad: int, cval: float = 0.0) -> np.nd
         for sign, index, target in ((-1, 0, pad - offset), (1, -1, -pad - 1 + offset)):
             footprint = np.zeros(2 * pad + 1, dtype=bool)
             footprint[pad + sign * offset] = True
-            mapped = ndf.min_filter(row, footprint=footprint, mode=mode, cval=cval)
+            mapped = rdf.min_filter(row, footprint=footprint, mode=mode, cval=cval)
             out[target] = mapped[index]
     return out
 
@@ -86,7 +86,7 @@ def window_elements(
     center = (shape[0] // 2, shape[1] // 2)
     mask = np.zeros(shape, dtype=bool)
     for rank in range(count):
-        ranked = ndf.rank_filter(
+        ranked = rdf.rank_filter(
             index, rank, size, footprint=footprint, origin=origin, mode="nearest"
         )
         mask.flat[int(ranked[center])] = True
@@ -98,8 +98,8 @@ def overview() -> None:
     signal = _style.demo_signal()
     index = np.arange(signal.data.size)
     half = SIZE_1D // 2
-    plain = ndf.median_filter(signal.data, SIZE_1D)
-    omit = ndf.nanmedian_filter(signal.data, SIZE_1D)
+    plain = rdf.median_filter(signal.data, SIZE_1D)
+    omit = rdf.nanmedian_filter(signal.data, SIZE_1D)
     pad = padded_row(signal.data, "reflect", half)[:half]
 
     fig, ax = plt.subplots(figsize=(_style.WIDTH, 3.4))
@@ -141,7 +141,7 @@ def overview() -> None:
 def window_shape() -> None:
     """Draw the window elements of one output pixel for four window definitions."""
     shape = (9, 9)
-    ring = ndf.kernels.ring(radius_in=2, radius_out=3, ndim=2) != 0
+    ring = rdf.kernels.ring(radius_in=2, radius_out=3, ndim=2) != 0
     cases = (
         ("size=3", window_elements(shape, size=3)),
         ("size=4", window_elements(shape, size=4)),
@@ -229,7 +229,7 @@ def boundary_edge() -> None:
     ax.plot(index, row, ".", color=_style.COLORS["data"], ms=3, label="data")
     styles = ("-", "--", ":", "-.", "-")
     for mode, style in zip(MODES, styles, strict=True):
-        smooth = ndf.mean_filter(row, SIZE_1D, mode=mode, cval=0.0)
+        smooth = rdf.mean_filter(row, SIZE_1D, mode=mode, cval=0.0)
         label = "constant (cval=0)" if mode == "constant" else mode
         ax.plot(index, smooth, linestyle=style, label=label)
     for x in (half / 2 - 0.5, row.size - half / 2 - 0.5):
@@ -250,14 +250,14 @@ def missing_signal() -> None:
     index = np.arange(start, stop)
     gap = np.flatnonzero(np.isnan(signal.data))
     strict = 10  # min_count for the strict result (arbitrary).
-    plain = ndf.median_filter(signal.data, SIZE_1D)
-    omit = ndf.nanmedian_filter(signal.data, SIZE_1D)
+    plain = rdf.median_filter(signal.data, SIZE_1D)
+    omit = rdf.nanmedian_filter(signal.data, SIZE_1D)
     results = (
         ("median_filter", plain, _style.COLORS["orange"]),
         ("nanmedian_filter", omit, _style.COLORS["blue"]),
         (
             f"nanmedian_filter,\nmin_count={strict}",
-            ndf.nanmedian_filter(signal.data, SIZE_1D, min_count=strict),
+            rdf.nanmedian_filter(signal.data, SIZE_1D, min_count=strict),
             _style.COLORS["green"],
         ),
     )
@@ -314,8 +314,8 @@ def missing_image() -> None:
     size = 5
     panels = (
         ("data (NaN in red)", image.data),
-        (f"median_filter, size={size}", ndf.median_filter(image.data, size)),
-        (f"nanmedian_filter, size={size}", ndf.nanmedian_filter(image.data, size)),
+        (f"median_filter, size={size}", rdf.median_filter(image.data, size)),
+        (f"nanmedian_filter, size={size}", rdf.nanmedian_filter(image.data, size)),
     )
     fig, axes = plt.subplots(1, 3, figsize=(_style.WIDTH, 2.6))
     limits = None

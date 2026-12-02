@@ -9,17 +9,17 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from scipy import ndimage
 
 from tests.ndfilters._convolution_reference import convolution_reference
 from tests.ndfilters._reference import MODES
 
 FUNCTIONS = (
-    ndf.gaussian_filter,
-    ndf.nangaussian_filter,
-    ndf.gaussian_laplace,
-    ndf.gaussian_gradient_magnitude,
+    rdf.gaussian_filter,
+    rdf.nangaussian_filter,
+    rdf.gaussian_laplace,
+    rdf.gaussian_gradient_magnitude,
 )
 DTYPES = (np.float32, np.float64)
 
@@ -89,7 +89,7 @@ def test_one_axis_derivatives_match_analytic_kernels_and_scipy(
     array = np.array([3, -1, 2, 7, 4], dtype=dtype)
     weights = _gaussian_product_kernel(1, (0,), (0.8,), (order,), (2,))
     expected = convolution_reference(array, weights, (mode,))
-    actual = ndf.gaussian_filter(array, 0.8, order=order, mode=mode, radius=2)
+    actual = rdf.gaussian_filter(array, 0.8, order=order, mode=mode, radius=2)
     tolerance = 64 * np.finfo(dtype).eps
     np.testing.assert_allclose(actual, expected, rtol=tolerance, atol=tolerance)
     scipy_result = ndimage.gaussian_filter(
@@ -109,7 +109,7 @@ def test_selected_axes_mixed_modes_and_nonzero_constant_match_dense_kernel(
     expected = convolution_reference(
         array, weights, ("mirror", "reflect", "constant"), cval=3.25
     )
-    actual = ndf.gaussian_filter(
+    actual = rdf.gaussian_filter(
         array,
         sigma,
         order=order,
@@ -145,7 +145,7 @@ def test_nan_gaussian_normalizes_dense_support_once(
             ignore_inf=ignore_inf,
             min_count=min_count,
         )
-        actual = ndf.nangaussian_filter(
+        actual = rdf.nangaussian_filter(
             array,
             (0.7, 1.3),
             radius=(1, 1),
@@ -164,13 +164,13 @@ def test_nan_gaussian_with_selected_axes_never_mixes_other_planes() -> None:
     array = np.array([[[1, np.nan, 3], [9, 7, 5]], [[100, 200, 300], [400, 500, 600]]])
     weights = _gaussian_product_kernel(3, (2,), (1.0,), (0,), (1,))
     expected = convolution_reference(array, weights, ("reflect",) * 3, omit_nan=True)
-    actual = ndf.nangaussian_filter(array, 1.0, radius=1, axes=(2,))
+    actual = rdf.nangaussian_filter(array, 1.0, radius=1, axes=(2,))
     np.testing.assert_allclose(actual, expected, rtol=16 * np.finfo(float).eps, atol=0)
 
 
 @pytest.mark.parametrize("dtype", DTYPES)
 @pytest.mark.parametrize(
-    "function", [ndf.gaussian_laplace, ndf.gaussian_gradient_magnitude]
+    "function", [rdf.gaussian_laplace, rdf.gaussian_gradient_magnitude]
 )
 @pytest.mark.parametrize("mode", ["reflect", "constant", "wrap"])
 def test_gaussian_differential_operators_match_dense_components_and_scipy(
@@ -178,12 +178,12 @@ def test_gaussian_differential_operators_match_dense_components_and_scipy(
 ) -> None:
     array = (np.arange(20).reshape(4, 5) % 11 - 3).astype(dtype)
     sigma, radius = (0.8, 1.2), (2, 1)
-    derivative = 2 if function is ndf.gaussian_laplace else 1
+    derivative = 2 if function is rdf.gaussian_laplace else 1
     kernels = [
         _gaussian_product_kernel(2, (0, 1), sigma, (derivative, 0), radius),
         _gaussian_product_kernel(2, (0, 1), sigma, (0, derivative), radius),
     ]
-    if function is ndf.gaussian_laplace:
+    if function is rdf.gaussian_laplace:
         expected = convolution_reference(array, kernels[0] + kernels[1], (mode, mode))
     else:
         components = [
@@ -202,16 +202,16 @@ def test_gaussian_differential_operators_match_dense_components_and_scipy(
 
 
 @pytest.mark.parametrize(
-    "function", [ndf.gaussian_laplace, ndf.gaussian_gradient_magnitude]
+    "function", [rdf.gaussian_laplace, rdf.gaussian_gradient_magnitude]
 )
 def test_differential_operators_respect_selected_axes(function: Callable) -> None:
     array = np.arange(24.0).reshape(2, 3, 4)
-    derivative = 2 if function is ndf.gaussian_laplace else 1
+    derivative = 2 if function is rdf.gaussian_laplace else 1
     weights = _gaussian_product_kernel(3, (2,), (1.0,), (derivative,), (2,))
     expected = convolution_reference(
         array, weights, ("reflect", "reflect", "constant"), cval=2
     )
-    if function is ndf.gaussian_gradient_magnitude:
+    if function is rdf.gaussian_gradient_magnitude:
         expected = np.abs(expected)
     actual = function(array, 1.0, radius=2, axes=(2,), mode="constant", cval=2)
     np.testing.assert_allclose(
@@ -221,7 +221,7 @@ def test_differential_operators_respect_selected_axes(function: Callable) -> Non
 
 def test_derivative_zero_taps_do_not_propagate_neighboring_nan() -> None:
     side = math.exp(-0.5) / (1 + 2 * math.exp(-0.5))
-    actual = ndf.gaussian_filter(
+    actual = rdf.gaussian_filter(
         np.array([np.nan, 2, np.nan]), 1.0, order=1, radius=1, mode="constant"
     )
     np.testing.assert_allclose(
@@ -234,7 +234,7 @@ def test_gradient_magnitude_avoids_squaring_overflow_and_underflow() -> None:
         array = np.array([-scale, 0, scale])
         weights = _gaussian_product_kernel(1, (0,), (1.0,), (1,), (1,))
         expected = np.abs(convolution_reference(array, weights, ("reflect",)))
-        actual = ndf.gaussian_gradient_magnitude(array, 1.0, radius=1)
+        actual = rdf.gaussian_gradient_magnitude(array, 1.0, radius=1)
         assert np.isfinite(actual).all()
         assert np.greater(actual, 0).all()
         np.testing.assert_allclose(
@@ -242,7 +242,7 @@ def test_gradient_magnitude_avoids_squaring_overflow_and_underflow() -> None:
         )
 
 
-@pytest.mark.parametrize("function", [ndf.gaussian_filter, ndf.nangaussian_filter])
+@pytest.mark.parametrize("function", [rdf.gaussian_filter, rdf.nangaussian_filter])
 def test_extreme_positive_sigma_smoothing_with_explicit_radius(
     function: Callable,
 ) -> None:
@@ -275,7 +275,7 @@ def test_high_order_derivative_recovers_a_representable_underflowed_tail() -> No
         expected = float(
             -Decimal(hermite) * Decimal(location) ** order * tail / (1 + 2 * tail)
         )
-    actual = ndf.gaussian_filter(
+    actual = rdf.gaussian_filter(
         np.array([1.0, 0.0, 0.0]), 0.025, order=order, radius=1, mode="constant"
     )
     # Include the tail exponent and order in the log-arithmetic roundoff budget;
@@ -293,7 +293,7 @@ def test_even_center_derivatives_do_not_overflow_before_sigma_scaling(
     expected = float(
         Fraction((-1) ** (order // 2) * math.prod(range(1, order, 2)), sigma**order)
     )
-    actual = ndf.gaussian_filter(np.ones(1), sigma, order=order, radius=0)
+    actual = rdf.gaussian_filter(np.ones(1), sigma, order=order, radius=0)
     if expected == 0:
         np.testing.assert_array_equal(actual, 0)
     else:
@@ -311,7 +311,7 @@ def test_nd_derivative_products_preserve_scale_across_axis_orders(
     with localcontext() as context:
         context.prec = 80
         expected = float(-(Decimal(10) ** -300))
-    actual = ndf.gaussian_filter(
+    actual = rdf.gaussian_filter(
         np.ones((1, 1, 1)),
         tuple(widths[axis] for axis in axes),
         order=(2, 2, 2),
@@ -334,7 +334,7 @@ def test_unrepresentable_final_derivative_coefficients_raise_value_error(
     sigma: tuple[float, ...],
 ) -> None:
     with pytest.raises(ValueError, match="representable"):
-        ndf.gaussian_filter(np.ones((1,) * len(sigma)), sigma, order=2, radius=0)
+        rdf.gaussian_filter(np.ones((1,) * len(sigma)), sigma, order=2, radius=0)
 
 
 @pytest.mark.parametrize("dtype", DTYPES)
@@ -343,7 +343,7 @@ def test_plain_gaussian_smoothing_preserves_maximum_finite_constants(
     dtype: type[np.floating], mode: str
 ) -> None:
     maximum = np.finfo(dtype).max
-    actual = ndf.gaussian_filter(
+    actual = rdf.gaussian_filter(
         np.full(9, maximum, dtype=dtype), 0.8, radius=2, mode=mode, cval=maximum
     )
     np.testing.assert_array_equal(actual, maximum)
@@ -356,7 +356,7 @@ def test_plain_gaussian_nan_propagation_stays_local_at_extreme_scale(
     maximum = np.finfo(dtype).max
     array = np.full(11, maximum, dtype=dtype)
     array[5] = np.nan
-    actual = ndf.gaussian_filter(array, 0.8, radius=2)
+    actual = rdf.gaussian_filter(array, 0.8, radius=2)
     np.testing.assert_array_equal(
         np.isnan(actual), [False] * 3 + [True] * 5 + [False] * 3
     )
@@ -366,7 +366,7 @@ def test_plain_gaussian_nan_propagation_stays_local_at_extreme_scale(
 @pytest.mark.parametrize("function", FUNCTIONS)
 def test_default_truncation_and_explicit_radius_precedence(function: Callable) -> None:
     array = np.arange(20.0).reshape(4, 5)
-    if function is ndf.nangaussian_filter:
+    if function is rdf.nangaussian_filter:
         array[1, 2] = np.nan
     sigma = (0.7, 1.2)
     # The accepted default truncate=4 rounds each radius as floor(4*sigma+0.5).
@@ -379,14 +379,14 @@ def test_default_truncation_and_explicit_radius_precedence(function: Callable) -
     )
 
 
-@pytest.mark.parametrize("function", [ndf.gaussian_filter, ndf.nangaussian_filter])
+@pytest.mark.parametrize("function", [rdf.gaussian_filter, rdf.nangaussian_filter])
 @pytest.mark.parametrize("dtype", DTYPES)
 def test_zero_sigma_identity_with_invalid_value_policy(
     function: Callable, dtype: type[np.floating]
 ) -> None:
     array = np.array([1, np.nan, np.inf], dtype=dtype)
     np.testing.assert_array_equal(function(array, 0.0, radius=1), array)
-    if function is ndf.nangaussian_filter:
+    if function is rdf.nangaussian_filter:
         np.testing.assert_array_equal(
             function(array, 0.0, radius=1, ignore_inf=True), [1, np.nan, np.nan]
         )
@@ -452,12 +452,12 @@ def test_invalid_axis_and_kernel_options_rejected_on_empty_input(
 @pytest.mark.parametrize("order", [-1, True, 1.5, (0, 1)])
 def test_invalid_derivative_orders_are_rejected(order: object) -> None:
     with pytest.raises((TypeError, ValueError)):
-        ndf.gaussian_filter(np.empty(0), 1.0, order=order, radius=1)
+        rdf.gaussian_filter(np.empty(0), 1.0, order=order, radius=1)
 
 
 def test_zero_sigma_cannot_define_a_derivative() -> None:
     with pytest.raises(ValueError):
-        ndf.gaussian_filter(np.ones(3), 0.0, order=1, radius=1)
+        rdf.gaussian_filter(np.ones(3), 0.0, order=1, radius=1)
 
 
 @pytest.mark.parametrize("function", FUNCTIONS)

@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from numpy.typing import NDArray
 from reducers.interpolate import fixpix
 from scipy import ndimage
@@ -94,8 +94,8 @@ def test_order_statistics_match_scipy_exactly(
     count = int(footprint.sum())
     window = {"footprint": footprint, "origin": origin, "mode": mode, "cval": CVAL}
     for actual, expected in (
-        (ndf.min_filter(values, **window), ndimage.minimum_filter(values, **window)),
-        (ndf.max_filter(values, **window), ndimage.maximum_filter(values, **window)),
+        (rdf.min_filter(values, **window), ndimage.minimum_filter(values, **window)),
+        (rdf.max_filter(values, **window), ndimage.maximum_filter(values, **window)),
     ):
         assert actual.dtype == dtype
         np.testing.assert_array_equal(actual, expected)
@@ -103,12 +103,12 @@ def test_order_statistics_match_scipy_exactly(
     # (reducers.ndfilters result, zero-based sorted position, SciPy result)
     ranked = [
         (
-            ndf.percentile_filter(values, 0, **window),
+            rdf.percentile_filter(values, 0, **window),
             0,
             ndimage.percentile_filter(values, 0, **window),
         ),
         (
-            ndf.percentile_filter(values, 100, **window),
+            rdf.percentile_filter(values, 100, **window),
             count - 1,
             ndimage.percentile_filter(values, 100, **window),
         ),
@@ -116,7 +116,7 @@ def test_order_statistics_match_scipy_exactly(
     for rank in (0, 1, count // 2, -1, -count):
         ranked.append(
             (
-                ndf.rank_filter(values, rank, **window),
+                rdf.rank_filter(values, rank, **window),
                 rank % count,
                 ndimage.rank_filter(values, rank, **window),
             )
@@ -124,14 +124,14 @@ def test_order_statistics_match_scipy_exactly(
     if count % 2:
         ranked.append(
             (
-                ndf.median_filter(values, **window),
+                rdf.median_filter(values, **window),
                 count // 2,
                 ndimage.median_filter(values, **window),
             )
         )
         ranked.append(
             (
-                ndf.percentile_filter(values, 50, **window),
+                rdf.percentile_filter(values, 50, **window),
                 count // 2,
                 ndimage.percentile_filter(values, 50, **window),
             )
@@ -160,15 +160,15 @@ def test_moments_and_interpolated_statistics_match_generic_filter(
     values, footprint, origin = _case(name, origin_kind, dtype)
     window = {"footprint": footprint, "origin": origin, "mode": mode, "cval": CVAL}
     cases: list[tuple[NDArray[np.floating], Callable[[NDArray[np.float64]], float]]] = [
-        (ndf.mean_filter(values, **window), np.mean),
-        (ndf.var_filter(values, **window), np.var),
-        (ndf.var_filter(values, ddof=1, **window), lambda v: np.var(v, ddof=1)),
-        (ndf.std_filter(values, **window), np.std),
-        (ndf.std_filter(values, ddof=1, **window), lambda v: np.std(v, ddof=1)),
-        (ndf.mad_filter(values, **window), _mad),
-        (ndf.median_filter(values, **window), np.median),
+        (rdf.mean_filter(values, **window), np.mean),
+        (rdf.var_filter(values, **window), np.var),
+        (rdf.var_filter(values, ddof=1, **window), lambda v: np.var(v, ddof=1)),
+        (rdf.std_filter(values, **window), np.std),
+        (rdf.std_filter(values, ddof=1, **window), lambda v: np.std(v, ddof=1)),
+        (rdf.mad_filter(values, **window), _mad),
+        (rdf.median_filter(values, **window), np.median),
         (
-            ndf.percentile_filter(values, 37.5, **window),
+            rdf.percentile_filter(values, 37.5, **window),
             lambda v: np.percentile(v, 37.5),
         ),
     ]
@@ -213,7 +213,7 @@ def test_nan_filters_omit_nan_inside_footprint(
             return np.nan
         return reducer(kept)
 
-    actual = getattr(ndf, function_name)(
+    actual = getattr(rdf, function_name)(
         values,
         footprint=footprint,
         origin=origin,
@@ -261,7 +261,7 @@ def test_every_filter_reduces_exactly_the_footprint_samples(
 ) -> None:
     # Oracle: SciPy gathers the footprint samples (row-major, like reducers.ndfilters);
     # the same filter over exactly that sample vector must give the same value.
-    function = getattr(ndf, function_name)
+    function = getattr(rdf, function_name)
     values, footprint, origin = _case(name, "mixed", np.float64)
     if function_name.startswith(("nan", "sigma")):
         values.ravel()[::4] = np.nan
@@ -283,13 +283,13 @@ def test_even_count_median_is_the_midpoint_where_scipy_takes_the_upper(
 ) -> None:
     values = np.array([0, 4, 1, 7, 2, 9, 3], dtype=dtype)
     # Taps at offsets -1 and 0: each output is the median of (x[i-1], x[i]).
-    actual = ndf.median_filter(values, footprint=[1, 1], mode="nearest")
+    actual = rdf.median_filter(values, footprint=[1, 1], mode="nearest")
     previous = np.concatenate([values[:1], values[:-1]])
     np.testing.assert_array_equal(actual, (previous + values) / 2)
     upper = ndimage.median_filter(values, footprint=[1, 1], mode="nearest")
     np.testing.assert_array_equal(upper, np.maximum(previous, values))
     np.testing.assert_array_equal(
-        ndf.rank_filter(values, 1, footprint=[1, 1], mode="nearest"), upper
+        rdf.rank_filter(values, 1, footprint=[1, 1], mode="nearest"), upper
     )
 
 
@@ -308,18 +308,18 @@ def test_even_sizes_match_scipy(
     window = {"size": size, "origin": origin, "mode": mode, "cval": CVAL}
     count = int(np.prod(np.broadcast_to(size, (2,))))
     np.testing.assert_array_equal(
-        ndf.min_filter(values, **window), ndimage.minimum_filter(values, **window)
+        rdf.min_filter(values, **window), ndimage.minimum_filter(values, **window)
     )
     np.testing.assert_array_equal(
-        ndf.max_filter(values, **window), ndimage.maximum_filter(values, **window)
+        rdf.max_filter(values, **window), ndimage.maximum_filter(values, **window)
     )
     np.testing.assert_array_equal(
-        ndf.rank_filter(values, 3, **window), ndimage.rank_filter(values, 3, **window)
+        rdf.rank_filter(values, 3, **window), ndimage.rank_filter(values, 3, **window)
     )
     lower = ndimage.rank_filter(values, count // 2 - 1, **window).astype(np.float64)
     upper = ndimage.rank_filter(values, count // 2, **window).astype(np.float64)
     np.testing.assert_allclose(
-        ndf.median_filter(values, **window),
+        rdf.median_filter(values, **window),
         ((lower + upper) / 2).astype(dtype),
         **_tolerance(dtype),
     )
@@ -330,10 +330,10 @@ def test_numeric_footprint_selects_nonzero_entries() -> None:
     numeric = np.array([[0.0, 2.5, -1.0], [0.0, 1e-300, 0.0]])
     boolean = numeric != 0
     for function in (
-        ndf.median_filter,
-        ndf.mean_filter,
-        ndf.mad_filter,
-        ndf.mode_filter,
+        rdf.median_filter,
+        rdf.mean_filter,
+        rdf.mad_filter,
+        rdf.mode_filter,
     ):
         np.testing.assert_array_equal(
             function(values, footprint=numeric, origin=(0, -1)),
@@ -344,11 +344,11 @@ def test_numeric_footprint_selects_nonzero_entries() -> None:
 @pytest.mark.parametrize(
     "function",
     [
-        ndf.median_filter,
-        ndf.mean_filter,
-        ndf.max_filter,
-        ndf.mad_filter,
-        ndf.mode_filter,
+        rdf.median_filter,
+        rdf.mean_filter,
+        rdf.max_filter,
+        rdf.mad_filter,
+        rdf.mode_filter,
     ],
 )
 def test_full_footprint_equals_size(
@@ -362,15 +362,15 @@ def test_full_footprint_equals_size(
 
 
 VALIDATED = [
-    ndf.median_filter,
-    ndf.nanmean_filter,
-    ndf.min_filter,
-    ndf.nanstd_filter,
-    partial(ndf.percentile_filter, percentile=30.0),
-    ndf.mad_filter,
-    ndf.sigma_clipped_filter,
-    ndf.mode_filter,
-    ndf.nanbiweight_scale_filter,
+    rdf.median_filter,
+    rdf.nanmean_filter,
+    rdf.min_filter,
+    rdf.nanstd_filter,
+    partial(rdf.percentile_filter, percentile=30.0),
+    rdf.mad_filter,
+    rdf.sigma_clipped_filter,
+    rdf.mode_filter,
+    rdf.nanbiweight_scale_filter,
 ]
 
 
@@ -405,7 +405,7 @@ def test_extreme_origins_of_even_footprint_are_accepted(origin: int) -> None:
     values = np.arange(10.0)
     expected = ndimage.maximum_filter(values, footprint=np.ones(4), origin=origin)
     np.testing.assert_array_equal(
-        ndf.max_filter(values, footprint=np.ones(4), origin=origin), expected
+        rdf.max_filter(values, footprint=np.ones(4), origin=origin), expected
     )
 
 
@@ -424,7 +424,7 @@ def test_extreme_origins_of_even_footprint_are_accepted(origin: int) -> None:
     ],
 )
 def test_min_count_is_bounded_by_the_footprint_count(function_name: str) -> None:
-    function = getattr(ndf, function_name)
+    function = getattr(rdf, function_name)
     extra = {"percentile": 50.0} if function_name == "nanpercentile_filter" else {}
     values = np.arange(12.0).reshape(3, 4)
     footprint = np.array([[1, 0, 1], [0, 1, 0]])  # three samples in a 2x3 box
@@ -438,12 +438,12 @@ def test_rank_is_bounded_by_the_footprint_count() -> None:
     values = np.arange(12.0).reshape(3, 4)
     footprint = np.array([[1, 0, 1], [0, 1, 0]])
     np.testing.assert_array_equal(
-        ndf.rank_filter(values, -3, footprint=footprint),
-        ndf.min_filter(values, footprint=footprint),
+        rdf.rank_filter(values, -3, footprint=footprint),
+        rdf.min_filter(values, footprint=footprint),
     )
     for rank in (3, -4):
         with pytest.raises(ValueError, match="rank"):
-            ndf.rank_filter(values, rank, footprint=footprint)
+            rdf.rank_filter(values, rank, footprint=footprint)
 
 
 @pytest.mark.parametrize("dtype", DTYPES)
@@ -460,7 +460,7 @@ def test_fixpix_median_footprint_uses_unmasked_samples(
     actual = fixpix(values, mask, method="median", **window)
     masked = np.where(mask, np.nan, values).astype(dtype)
     expected = np.where(
-        mask, ndf.nanmedian_filter(masked, cval=np.nan, **window), values
+        mask, rdf.nanmedian_filter(masked, cval=np.nan, **window), values
     )
     np.testing.assert_array_equal(actual, expected)
     with pytest.raises(ValueError, match="either size or footprint"):
@@ -489,14 +489,14 @@ def test_footprint_output_is_bitwise_identical_across_thread_counts(
 import hashlib
 import sys
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 rng = np.random.default_rng(71)
 values = rng.normal(size=(29, 31))
 values[::5, ::4] = np.nan
 footprint = rng.random((4, 5)) < 0.6
 footprint[0, 0] = True
-function = getattr(ndf, sys.argv[1])
+function = getattr(rdf, sys.argv[1])
 args = (values, 40.0) if sys.argv[1] == "percentile_filter" else (values,)
 output = function(*args, footprint=footprint, origin=(-2, 1), mode=("mirror", "wrap"))
 print(hashlib.sha256(output.tobytes()).hexdigest())

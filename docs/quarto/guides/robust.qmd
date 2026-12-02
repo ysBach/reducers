@@ -9,13 +9,13 @@ Choose the statistic for your task:
 - Use sigma clipping to reject outliers before calculating a neighborhood mean or median.
 
 ```python
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import numpy as np
 
 image = np.array([[1.0, 2.0, 100.0], [2.0, np.nan, 3.0], [1.0, 2.0, 4.0]])
-lower_quartile = ndf.nanpercentile_filter(image, 25, size=3)
-scatter = ndf.nanmad_filter(image, size=3)
-clean_mean = ndf.sigma_clipped_filter(image, size=3, spread="mad")
+lower_quartile = rdf.nanpercentile_filter(image, 25, size=3)
+scatter = rdf.nanmad_filter(image, size=3)
+clean_mean = rdf.sigma_clipped_filter(image, size=3, spread="mad")
 ```
 
 All functions use positive odd rectangular windows, the five standard boundary
@@ -101,10 +101,10 @@ for Gaussian data without silently changing the units of a raw MAD map.
 
 ```python
 # SExtractor-like: clip at median +/- 3 std until stable, then take the mode.
-sky = ndf.sigma_clipped_filter(image, size=31, maxiters=None, statistic="mode")
-mode = ndf.nanmode_filter(image, size=15, mode_estimator="mmm")
-level = ndf.nanbiweight_location_filter(image, size=15)
-noise = ndf.nanbiweight_scale_filter(image, size=15)
+sky = rdf.sigma_clipped_filter(image, size=31, maxiters=None, statistic="mode")
+mode = rdf.nanmode_filter(image, size=15, mode_estimator="mmm")
+level = rdf.nanbiweight_location_filter(image, size=15)
+noise = rdf.nanbiweight_scale_filter(image, size=15)
 ```
 
 | `mode_estimator` | Mode estimate |

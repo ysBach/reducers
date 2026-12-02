@@ -15,7 +15,7 @@ from functools import partial
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 
 from benchmarks.ndfilters._common import make_input
 
@@ -34,7 +34,7 @@ def main() -> None:
     if not np.isfinite(args.seconds) or args.seconds <= 0:
         parser.error("seconds must be finite and positive")
     array = make_input(tuple(args.shape), getattr(np, args.dtype))
-    function = ndf.median_filter if args.method == "sortnet" else ndf.mean_filter
+    function = rdf.median_filter if args.method == "sortnet" else rdf.mean_filter
     run = partial(function, array, args.size, method=args.method)
     run()
     logging.basicConfig(level=logging.INFO)

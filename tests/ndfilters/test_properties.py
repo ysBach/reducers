@@ -1,7 +1,7 @@
 """Generated parity tests against the independent N-D reference."""
 
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -49,7 +49,7 @@ def test_small_nd_filters_match_independent_reference(
         min_count=min_count if omit_nan else 1,
     )
     if omit_nan:
-        actual = ndf.nanmedian_filter(
+        actual = rdf.nanmedian_filter(
             array,
             size,
             mode=mode,
@@ -58,7 +58,7 @@ def test_small_nd_filters_match_independent_reference(
             min_count=min_count,
         )
     else:
-        actual = ndf.median_filter(array, size, mode=mode, cval=cval)
+        actual = rdf.median_filter(array, size, mode=mode, cval=cval)
     np.testing.assert_array_equal(
         actual.view(f"u{array.dtype.itemsize}"),
         expected.view(f"u{array.dtype.itemsize}"),

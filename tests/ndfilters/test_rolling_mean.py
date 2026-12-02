@@ -8,7 +8,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from numpy.typing import NDArray
 
 from tests.ndfilters._reference import MODES, _map_index
@@ -103,7 +103,7 @@ def _check(
     """Check public results bitwise, including NaNs, zeros, and source ownership."""
     original = array.copy()
     expected = _reference(array, size, origin, modes, cval, omit, ignore_inf, min_count)
-    function = ndf.nanmean_filter if omit else ndf.mean_filter
+    function = rdf.nanmean_filter if omit else rdf.mean_filter
     options = {"ignore_inf": ignore_inf, "min_count": min_count} if omit else {}
     actual = function(
         array, size, origin=origin, mode=modes, cval=cval, method="boxcar", **options
@@ -249,7 +249,7 @@ def test_invalid_min_count_is_rejected_even_for_empty_arrays(
     shape: tuple[int, ...], min_count: int
 ) -> None:
     with pytest.raises(ValueError):
-        ndf.nanmean_filter(
+        rdf.nanmean_filter(
             np.ones(shape),
             (2, 3),
             mode=("reflect", "wrap"),
@@ -258,7 +258,7 @@ def test_invalid_min_count_is_rejected_even_for_empty_arrays(
         )
 
 
-@pytest.mark.parametrize("function", [ndf.mean_filter, ndf.nanmean_filter])
+@pytest.mark.parametrize("function", [rdf.mean_filter, rdf.nanmean_filter])
 @pytest.mark.parametrize("shape", [(0, 3), (4, 3)])
 @pytest.mark.parametrize("method", [None, True, 0, [], "invalid", "sortnet"])
 def test_invalid_method_is_rejected_on_empty_and_nonempty_input(
@@ -268,7 +268,7 @@ def test_invalid_method_is_rejected_on_empty_and_nonempty_input(
         function(np.ones(shape), method=method)
 
 
-@pytest.mark.parametrize("function", [ndf.mean_filter, ndf.nanmean_filter])
+@pytest.mark.parametrize("function", [rdf.mean_filter, rdf.nanmean_filter])
 @pytest.mark.parametrize("shape", [(0, 3), (4, 3)])
 def test_boxcar_rejects_footprints(function: Callable, shape: tuple[int, ...]) -> None:
     with pytest.raises(ValueError, match="footprint"):
@@ -285,7 +285,7 @@ def test_boxcar_strided_inputs_and_default_direct_ownership(
     for array in (source.T, source[::-1, ::2], np.asfortranarray(source)):
         array.flags.writeable = False
         _check(array, (2, 3), (-1, 1), ("mirror", "constant"), omit=omit)
-        function = ndf.nanmean_filter if omit else ndf.mean_filter
+        function = rdf.nanmean_filter if omit else rdf.mean_filter
         options = dict(size=(2, 3), origin=(-1, 1), mode=("mirror", "constant"))
         direct = function(array, method="direct", **options)
         default = function(array, **options)
@@ -293,7 +293,7 @@ def test_boxcar_strided_inputs_and_default_direct_ownership(
         np.testing.assert_array_equal(default.view(bits), direct.view(bits))
 
 
-@pytest.mark.parametrize("function", [ndf.gaussian_filter, ndf.nangaussian_filter])
+@pytest.mark.parametrize("function", [rdf.gaussian_filter, rdf.nangaussian_filter])
 @pytest.mark.parametrize("shape", [(0, 3), (4, 3)])
 @pytest.mark.parametrize("method", ["sortnet", "boxcar"])
 def test_gaussian_rejects_unrelated_algorithms(

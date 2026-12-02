@@ -4,11 +4,11 @@ title: "Build kernels"
 
 ```python
 import numpy as np
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from reducers import kernels
 
 image = np.ones((21, 21), dtype=np.float64)
-smoothed = ndf.convolve(image, kernels.moffat(alpha=1.5, beta=2.5, ndim=2, radius=6))
+smoothed = rdf.convolve(image, kernels.moffat(alpha=1.5, beta=2.5, ndim=2, radius=6))
 ```
 
 `reducers.kernels` builds finite, `float64`, C-contiguous weights using NumPy.

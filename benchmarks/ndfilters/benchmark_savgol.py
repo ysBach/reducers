@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import reducers as rd
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 import scipy
 from scipy.signal import savgol_filter
 
@@ -57,14 +57,14 @@ def benchmark(repeats: int) -> dict:
 
     line = rng.normal(size=1_000_000)
     for window, mode in ((11, "interp"), (11, "mirror"), (51, "interp")):
-        ours = ndf.savgol_filter(line, window, 3, mode=mode)
+        ours = rdf.savgol_filter(line, window, 3, mode=mode)
         error = _check(ours, savgol_filter(line, window, 3, mode=mode), 1e-11)
         results.append(
             {
                 "case": f"1-D complete, n=1e6, window={window}, p=3, mode={mode}",
                 "relative_error": error,
                 "ndfiltrs": _median_seconds(
-                    lambda w=window, m=mode: ndf.savgol_filter(line, w, 3, mode=m),
+                    lambda w=window, m=mode: rdf.savgol_filter(line, w, 3, mode=m),
                     repeats,
                 ),
                 "scipy": _median_seconds(
@@ -80,7 +80,7 @@ def benchmark(repeats: int) -> dict:
             return savgol_filter(savgol_filter(image, w, 2, axis=0), w, 2, axis=1)
 
         def ours(w: int = window) -> np.ndarray:
-            return ndf.savgol_filter(image, w, 2, basis="per_axis")
+            return rdf.savgol_filter(image, w, 2, basis="per_axis")
 
         error = _check(ours(), per_axis(), 1e-10)
         results.append(
@@ -99,10 +99,10 @@ def benchmark(repeats: int) -> dict:
             {
                 "case": f"2-D 1024^2 with 10% NaN, window={window}, total p=2, interp",
                 "ndfiltrs": _median_seconds(
-                    lambda w=window, m=masked: ndf.nansavgol_filter(m, w, 2), repeats
+                    lambda w=window, m=masked: rdf.nansavgol_filter(m, w, 2), repeats
                 ),
                 "complete_data_ndfiltrs": _median_seconds(
-                    lambda w=window: ndf.savgol_filter(image, w, 2), repeats
+                    lambda w=window: rdf.savgol_filter(image, w, 2), repeats
                 ),
             }
         )
@@ -116,13 +116,13 @@ def benchmark(repeats: int) -> dict:
             small, (window, window), "total", 2, (0, 0), (1.0, 1.0), modes, min_count=6
         )
         reference_seconds = time.perf_counter() - reference_start
-        error = _check(ndf.nansavgol_filter(small, window, 2), reference, 1e-9)
+        error = _check(rdf.nansavgol_filter(small, window, 2), reference, 1e-9)
         results.append(
             {
                 "case": f"2-D 64^2 with 10% NaN, window={window}, total p=2, interp",
                 "relative_error": error,
                 "ndfiltrs": _median_seconds(
-                    lambda w=window: ndf.nansavgol_filter(small, w, 2), repeats
+                    lambda w=window: rdf.nansavgol_filter(small, w, 2), repeats
                 ),
                 "numpy_per_window": reference_seconds,
                 "note": "NumPy reference: Python loop, SVD rank test, lstsq per window",

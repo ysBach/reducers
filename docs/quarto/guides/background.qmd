@@ -12,7 +12,7 @@ For a worked comparison on one star field, see the
 [2-D sky background tutorial](../tutorials/sky-background.qmd).
 
 ```python
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from reducers.background import mesh_background
 import numpy as np
 

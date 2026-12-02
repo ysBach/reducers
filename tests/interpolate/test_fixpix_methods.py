@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import reducers.ndfilters as ndf
+import reducers.ndfilters as rdf
 from reducers.interpolate import fixpix
 
 MODES = ("reflect", "constant", "nearest", "mirror", "wrap")
@@ -25,7 +25,7 @@ def _median_mask_exclusion_reference(
     bad = np.asarray(mask != 0, dtype=bool)
     masked_input = np.array(array, copy=True, order="C")
     masked_input[bad] = np.nan
-    filtered = ndf.nanmedian_filter(
+    filtered = rdf.nanmedian_filter(
         masked_input,
         size=size,
         mode=mode,

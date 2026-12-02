@@ -37,7 +37,7 @@ def test_weighted_and_gaussian_outputs_are_bitwise_identical_across_threads(
         import sys
 
         import reducers as rd
-        import reducers.ndfilters as ndf
+        import reducers.ndfilters as rdf
         import numpy as np
 
         rng = np.random.default_rng(20260907)
@@ -48,28 +48,28 @@ def test_weighted_and_gaussian_outputs_are_bitwise_identical_across_threads(
         signed = np.array([[0, 1, -2, 4], [3, 0, -1, 2], [1, -4, 2, 0.]])
         positive = np.abs(signed)
         results = {
-            "convolve": ndf.convolve(values, signed, mode=("mirror", "wrap")),
-            "correlate": ndf.correlate(values, signed, mode=("mirror", "wrap")),
-            "nanconvolve": ndf.nanconvolve(
+            "convolve": rdf.convolve(values, signed, mode=("mirror", "wrap")),
+            "correlate": rdf.correlate(values, signed, mode=("mirror", "wrap")),
+            "nanconvolve": rdf.nanconvolve(
                 values, positive, mode=("mirror", "wrap"), ignore_inf=True,
                 min_count=3,
             ),
-            "nancorrelate": ndf.nancorrelate(
+            "nancorrelate": rdf.nancorrelate(
                 values, positive, mode=("mirror", "wrap"), ignore_inf=True,
                 min_count=3,
             ),
-            "gaussian_filter": ndf.gaussian_filter(
+            "gaussian_filter": rdf.gaussian_filter(
                 values, (0.8, 1.1), radius=(1, 2), order=(1, 0),
                 mode=("mirror", "wrap"),
             ),
-            "nangaussian_filter": ndf.nangaussian_filter(
+            "nangaussian_filter": rdf.nangaussian_filter(
                 values, (0.8, 1.1), radius=(1, 2), ignore_inf=True,
                 min_count=3, mode=("mirror", "wrap"),
             ),
-            "gaussian_laplace": ndf.gaussian_laplace(
+            "gaussian_laplace": rdf.gaussian_laplace(
                 values, (0.8, 1.1), radius=(1, 2), mode=("mirror", "wrap"),
             ),
-            "gaussian_gradient_magnitude": ndf.gaussian_gradient_magnitude(
+            "gaussian_gradient_magnitude": rdf.gaussian_gradient_magnitude(
                 values, (0.8, 1.1), radius=(1, 2), mode=("mirror", "wrap"),
             ),
         }

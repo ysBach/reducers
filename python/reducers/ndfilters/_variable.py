@@ -165,9 +165,9 @@ def variable_mean_filter(
     ``(2 + 3 + 4 + 5 + 5) / 5 = 3.8``.
 
     >>> import numpy as np
-    >>> import reducers.ndfilters as ndf
+    >>> import reducers.ndfilters as rdf
     >>> row = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-    >>> ndf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
+    >>> rdf.variable_mean_filter(row, radius=np.array([0, 1, 1, 2, 0]), mode="nearest")
     array([1. , 2. , 3. , 3.8, 5. ])
     """
     return _variable_mean(array, size, radius, mode, cval, ignore_inf=None, min_count=1)
