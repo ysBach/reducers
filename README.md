@@ -118,6 +118,11 @@ from reducers.background import mesh_background  # background and RMS maps
 smooth = rdf.nanmedian_filter(image, size=5)
 ```
 
+`astroimred` uses `rdf.median_filter(method="sortnet")` in place of the 5x5
+and 7x7 median filters of astroscrappy's L.A.Cosmic (`detect_cosmics` with
+`sepmed=False`). The output is identical. On one 1152 x 9232 KMTNet image,
+4 iterations took 1.5 s in place of 30.4 s (Apple M4 Pro).
+
 See the [tutorials](https://ysbach.github.io/reducers/tutorials/) and
 [guides](https://ysbach.github.io/reducers/guides/).
 
